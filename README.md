@@ -1,0 +1,110 @@
+# Histórico de Projetos
+
+Portfólio interativo montado automaticamente a partir de repositórios do GitHub.
+Node.js (Express) no back-end, React + Vite no front-end e three.js na cidade.
+
+| Aba | O que mostra |
+| --- | --- |
+| 🕒 **Timeline** | Cada projeto vira uma barra que vai do primeiro ao último commit, com a intensidade de commits desenhada dentro dela. Clique para abrir os detalhes. |
+| 📋 **Kanban** | Cards nas colunas Início → Desenvolvimento → Testes → Validação → Deploy em produção. O card abre os commits já explicados, com os prints. |
+| 🌃 **Cidade** | Cidade noturna em 2D: cada prédio é um projeto e cada andar é um commit (o térreo é o primeiro). A fachada traz o nome e as datas. Clique em um andar para ver o que mudou naquele commit. |
+
+## Como rodar (desenvolvimento)
+
+```bash
+npm install
+cp .env.example .env        # opcional: coloque seu GITHUB_TOKEN
+npm run dev                 # API em :3001 e front-end em http://localhost:5173
+```
+
+Sem repositórios configurados, o app abre em **modo demonstração**, com projetos fictícios.
+
+## Escolhendo os projetos
+
+Edite o `projects.json` na raiz (veja `projects.example.json`):
+
+```json
+{
+  "user": "seu-usuario",
+  "exclude": ["repo-que-nao-quero"],
+  "projects": [
+    "seu-usuario/projeto-a",
+    "https://github.com/seu-usuario/projeto-b",
+    {
+      "repo": "seu-usuario/projeto-c",
+      "title": "Nome de exibição",
+      "description": "Substitui a descrição do GitHub",
+      "stage": "producao",
+      "homepage": "https://projeto-c.com",
+      "screenshots": ["docs/print.png", "https://exemplo.com/print.png"]
+    }
+  ]
+}
+```
+
+- `user` (opcional) inclui todos os repositórios públicos do usuário, menos os forks.
+- `stage` força a coluna do Kanban: `inicio`, `desenvolvimento`, `testes`, `validacao` ou `producao`.
+  Sem ele, a etapa é deduzida assim: há arquivos de teste? há pipeline de CI? há site, GitHub Pages, Dockerfile, workflow de deploy ou commit de release?
+- **Prints** vêm de três lugares: as imagens do README, os arquivos em pastas como `screenshots/`, `prints/` e `docs/`, e o campo `screenshots` do `projects.json`.
+
+Depois de editar, clique em **↻ Atualizar** no app. Os dados ficam em cache por 60 minutos (`CACHE_TTL_MINUTES`).
+
+> **Token do GitHub:** sem token, a API do GitHub permite 60 requisições por hora, e cada projeto consome umas 4 ou mais. Crie um token em <https://github.com/settings/tokens> e coloque em `GITHUB_TOKEN` no `.env`. Ele também é necessário para repositórios privados.
+
+## Como os commits são explicados
+
+O servidor gera as explicações em português sem depender de IA:
+
+- o **tipo** vem do padrão *Conventional Commits* (`feat:`, `fix:`…) ou de palavras-chave em português e inglês;
+- as **áreas** afetadas (interface, API, banco, testes, configuração…) saem dos caminhos dos arquivos;
+- os **detalhes** saem do diff: arquivos criados, removidos e renomeados, dependências adicionadas, atualizadas e removidas (package.json e requirements.txt), e funções, componentes e classes criados ou alterados;
+- a descrição que o autor escreveu no commit também aparece.
+
+## Docker
+
+```bash
+docker compose up --build          # http://localhost:8080
+```
+
+O `docker-compose.yml` monta o `projects.json` local dentro do container. Para trocar os projetos, basta editar o arquivo e clicar em Atualizar, sem rebuild. O token é lido da variável `GITHUB_TOKEN` (do shell ou do `.env`).
+
+Sem compose:
+
+```bash
+docker build -t historico-projetos .
+docker run -p 8080:3001 -e GITHUB_TOKEN=ghp_xxx -v "$PWD/projects.json:/config/projects.json:ro" historico-projetos
+```
+
+## Kubernetes (local)
+
+Funciona no Kubernetes do Docker Desktop, no kind e no minikube:
+
+```bash
+docker build -t historico-projetos:latest .
+# kind:     kind load docker-image historico-projetos:latest
+# minikube: minikube image load historico-projetos:latest
+
+kubectl apply -f k8s/historico-projetos.yaml
+# opcional, token do GitHub:
+kubectl -n historico-projetos create secret generic github-token --from-literal=GITHUB_TOKEN=ghp_xxx
+kubectl -n historico-projetos rollout restart deployment/historico-projetos
+```
+
+Acesse <http://localhost:30080>. No minikube, use `minikube service -n historico-projetos historico-projetos`.
+A lista de repositórios fica no ConfigMap `historico-projetos-config`, dentro do manifesto. Depois de alterá-la, aplique o arquivo de novo e reinicie o deployment.
+
+## Estrutura
+
+```
+server/src/
+  index.js      rotas da API e arquivos estáticos
+  projects.js   leitura do GitHub, detecção de etapa e prints
+  explain.js    explicação dos commits
+  github.js     cliente da API do GitHub
+  cache.js      cache em memória e em disco
+  demo.js       dados do modo demonstração
+client/src/
+  tabs/         Timeline, Kanban e Cidade
+  city/scene.js cena three.js (shader dos prédios, rua, carros, céu)
+  components/   modais, detalhe de commit, diff, galeria
+```

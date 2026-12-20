@@ -1,0 +1,16 @@
+{
+  "user": "",
+  "exclude": [],
+  "projects": [
+    "seu-usuario/seu-repositorio",
+    "https://github.com/seu-usuario/outro-repositorio",
+    {
+      "repo": "seu-usuario/projeto-com-ajustes",
+      "title": "Nome bonito do projeto",
+      "description": "Descrição que substitui a do GitHub",
+      "stage": "producao",
+      "homepage": "https://meu-projeto.com",
+      "screenshots": ["docs/print-home.png", "https://exemplo.com/print.png"]
+    }
+  ]
+}

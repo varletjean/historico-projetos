@@ -1,0 +1,131 @@
+# Manifesto para rodar o app em um Kubernetes local (Docker Desktop, kind ou minikube).
+#
+# 1) docker build -t historico-projetos:latest .
+#    - kind:     kind load docker-image historico-projetos:latest
+#    - minikube: minikube image load historico-projetos:latest
+# 2) (opcional) token do GitHub:
+#    kubectl -n historico-projetos create secret generic github-token --from-literal=GITHUB_TOKEN=ghp_xxx
+#    (crie o namespace antes, aplicando este arquivo uma vez, ou com: kubectl create namespace historico-projetos)
+# 3) kubectl apply -f k8s/historico-projetos.yaml
+# 4) Acesse http://localhost:30080  (minikube: minikube service -n historico-projetos historico-projetos)
+#
+# Para trocar os repositórios, edite o ConfigMap abaixo, aplique de novo e rode:
+#    kubectl -n historico-projetos rollout restart deployment/historico-projetos
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: historico-projetos
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: historico-projetos-config
+  namespace: historico-projetos
+data:
+  CACHE_TTL_MINUTES: "60"
+  MAX_COMMITS: "400"
+  # Mesmo formato do projects.json da raiz do projeto
+  projects.json: |
+    {
+      "user": "",
+      "exclude": [],
+      "projects": []
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: historico-projetos
+  namespace: historico-projetos
+  labels:
+    app: historico-projetos
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: historico-projetos
+  template:
+    metadata:
+      labels:
+        app: historico-projetos
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: app
+          image: historico-projetos:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+          env:
+            - name: PORT
+              value: "3001"
+            - name: CACHE_TTL_MINUTES
+              valueFrom:
+                configMapKeyRef:
+                  name: historico-projetos-config
+                  key: CACHE_TTL_MINUTES
+            - name: MAX_COMMITS
+              valueFrom:
+                configMapKeyRef:
+                  name: historico-projetos-config
+                  key: MAX_COMMITS
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: github-token
+                  key: GITHUB_TOKEN
+                  optional: true
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: cache
+              mountPath: /data/cache
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+      volumes:
+        - name: config
+          configMap:
+            name: historico-projetos-config
+            items:
+              - key: projects.json
+                path: projects.json
+        - name: cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: historico-projetos
+  namespace: historico-projetos
+spec:
+  type: NodePort
+  selector:
+    app: historico-projetos
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080

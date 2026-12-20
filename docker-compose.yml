@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    image: historico-projetos:latest
+    container_name: historico-projetos
+    ports:
+      - "8080:3001"
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      CACHE_TTL_MINUTES: ${CACHE_TTL_MINUTES:-60}
+      MAX_COMMITS: ${MAX_COMMITS:-400}
+    volumes:
+      # edite projects.json e clique em "Atualizar" no app (não precisa rebuild)
+      - ./projects.json:/config/projects.json:ro
+      - cache:/data/cache
+    restart: unless-stopped
+
+volumes:
+  cache:

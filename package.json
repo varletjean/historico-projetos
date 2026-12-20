@@ -1,0 +1,15 @@
+{
+  "name": "historico-projetos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portfólio interativo de projetos montado a partir de repositórios do GitHub",
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm start -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
