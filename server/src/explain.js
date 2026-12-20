@@ -14,8 +14,60 @@ export const TYPE_INFO = {
   chore: { label: 'Manutenção', verb: 'realiza tarefas de manutenção', color: '#cbd5e1' },
   revert: { label: 'Reversão', verb: 'desfaz uma alteração anterior', color: '#e11d48' },
   merge: { label: 'Merge', verb: 'integra outra branch ao código principal', color: '#818cf8' },
+  wip: { label: 'Em andamento', verb: 'avança uma parte do trabalho ainda em construção', color: '#fbbf24' },
+  release: { label: 'Versão/Entrega', verb: 'marca uma entrega ou versão do projeto', color: '#e879f9' },
   update: { label: 'Atualização', verb: 'atualiza o projeto', color: '#9ca3af' },
 };
+
+// Gitmoji (https://gitmoji.dev): código → [emoji, tipo]. Tipo null = deduzir pelo texto.
+const GITMOJI = {
+  tada: ['🎉', 'init'], sparkles: ['✨', 'feat'], construction: ['🚧', 'wip'], bookmark: ['🔖', 'release'],
+  rocket: ['🚀', 'release'], bug: ['🐛', 'fix'], ambulance: ['🚑', 'fix'], adhesive_bandage: ['🩹', 'fix'],
+  pencil2: ['✏️', 'fix'], goal_net: ['🥅', 'fix'], lock: ['🔒', 'fix'], recycle: ['♻️', 'refactor'],
+  art: ['🎨', 'refactor'], truck: ['🚚', 'refactor'], building_construction: ['🏗️', 'refactor'],
+  coffin: ['⚰️', 'refactor'], fire: ['🔥', 'refactor'], technologist: ['🧑‍💻', 'refactor'], alien: ['👽', 'refactor'],
+  lipstick: ['💄', 'style'], dizzy: ['💫', 'style'], iphone: ['📱', 'style'], children_crossing: ['🚸', 'style'],
+  wheelchair: ['♿', 'style'], speech_balloon: ['💬', 'style'], bento: ['🍱', 'style'],
+  memo: ['📝', 'docs'], bulb: ['💡', 'docs'], page_facing_up: ['📄', 'docs'],
+  white_check_mark: ['✅', 'test'], test_tube: ['🧪', 'test'], clown_face: ['🤡', 'test'], camera_flash: ['📸', 'test'],
+  zap: ['⚡', 'perf'], heavy_plus_sign: ['➕', 'build'], heavy_minus_sign: ['➖', 'build'], arrow_up: ['⬆️', 'build'],
+  arrow_down: ['⬇️', 'build'], package: ['📦', 'build'], pushpin: ['📌', 'build'], label: ['🏷️', 'build'], whale: ['🐳', 'build'],
+  construction_worker: ['👷', 'ci'], green_heart: ['💚', 'ci'],
+  wrench: ['🔧', 'chore'], see_no_evil: ['🙈', 'chore'], loud_sound: ['🔊', 'chore'], mute: ['🔇', 'chore'],
+  card_file_box: ['🗃️', 'chore'], bricks: ['🧱', 'chore'], closed_lock_with_key: ['🔐', 'chore'], seedling: ['🌱', 'chore'],
+  stethoscope: ['🩺', 'chore'], monocle_face: ['🧐', 'chore'], busts_in_silhouette: ['👥', 'chore'],
+  safety_vest: ['🦺', 'feat'], necktie: ['👔', 'feat'], passport_control: ['🛂', 'feat'], globe_with_meridians: ['🌐', 'feat'],
+  triangular_flag_on_post: ['🚩', 'feat'], mag: ['🔍', 'feat'], chart_with_upwards_trend: ['📈', 'feat'],
+  rewind: ['⏪', 'revert'], twisted_rightwards_arrows: ['🔀', 'merge'],
+  boom: ['💥', null], hammer: ['🔨', null], beers: ['🍻', null], poop: ['💩', null], alembic: ['⚗️', null],
+  thread: ['🧵', null], money_with_wings: ['💸', null], egg: ['🥚', null], wastebasket: ['🗑️', 'refactor'],
+};
+const EMOJI_TO_CODE = Object.fromEntries(Object.entries(GITMOJI).map(([code, [emoji]]) => [emoji.replace(/\uFE0F/g, ''), code]));
+
+/** Remove os gitmojis do início do título. Devolve os códigos encontrados e o texto restante. */
+function stripGitmoji(title) {
+  const codes = [];
+  let rest = title;
+  for (;;) {
+    const sc = rest.match(/^\s*:([a-z0-9_+-]+):?\s*/i);
+    if (sc && GITMOJI[sc[1].toLowerCase()]) {
+      codes.push(sc[1].toLowerCase());
+      rest = rest.slice(sc[0].length);
+      continue;
+    }
+    const em = rest.match(/^\s*(\p{Extended_Pictographic}(?:\u200D\p{Extended_Pictographic})*)\uFE0F?\s*/u);
+    if (em) {
+      codes.push(EMOJI_TO_CODE[em[1].replace(/\uFE0F/g, '')] || 'unknown');
+      rest = rest.slice(em[0].length);
+      continue;
+    }
+    break;
+  }
+  return { codes, rest: rest.replace(/^[-–:\s]+/, '').trim() };
+}
+
+/** Troca os códigos :gitmoji: pelo emoji correspondente, para exibir. */
+const renderGitmoji = (text) => text.replace(/:([a-z0-9_+-]+)(?::|$)/gi, (m, c) => GITMOJI[c.toLowerCase()]?.[0] || m);
 
 const ALIASES = {
   feat: 'feat', feature: 'feat', add: 'feat',
@@ -29,18 +81,20 @@ const ALIASES = {
   ci: 'ci',
   chore: 'chore',
   revert: 'revert',
-  wip: 'update',
+  wip: 'wip',
+  release: 'release',
 };
 
 const KEYWORDS = [
   ['merge', /^merge\b/i],
   ['revert', /^revert\b/i],
   ['init', /initial commit|first commit|primeiro commit|commit inicial|^init\b|setup inicial|estrutura inicial/i],
-  ['fix', /\b(fix|fixe[sd]|corrig\w*|correção|bug|erro|problema|hotfix|resolve[sd]?)\b/i],
+  ['wip', /\bem andamento\b|\bwip\b|\biniciando\b/i],
+  ['fix', /\b(fix|fixe[sd]|corrig\w*|corre[çc][ãa]o|corre[çc][õo]es|bug|erro|problema|hotfix|resolve[sd]?|ajust\w*)\b/i],
   ['test', /\b(test\w*|spec|jest|vitest|cypress|pytest)\b/i],
   ['docs', /\b(readme|docs?|documenta\w*|changelog)\b/i],
   ['style', /\b(css|scss|style\w*|estilo\w*|layout|tema|theme|visual|responsiv\w*|ui)\b/i],
-  ['refactor', /\b(refactor\w*|refator\w*|reorganiz\w*|clean\w*|limpeza|melhoria de código)\b/i],
+  ['refactor', /\b(refactor\w*|refator\w*|reorganiz\w*|reescr\w*|clean\w*|limpeza|melhoria de código)\b/i],
   ['perf', /\b(perf\w*|desempenho|otimiz\w*|optimi\w*|cache)\b/i],
   ['ci', /\b(ci|pipeline|workflow|github actions|deploy\w*)\b/i],
   ['build', /\b(deps?|dependenc\w*|depend\w*|package|bump|upgrade|npm|yarn|webpack|vite|docker\w*)\b/i],
@@ -54,28 +108,47 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function parseCommit(raw) {
   const message = (raw.commit?.message || '').trim();
   const [titleLine = '', ...rest] = message.split('\n');
-  const title = titleLine.trim();
+  const title = renderGitmoji(titleLine.trim());
   const body = rest.join('\n').trim();
 
   let type = null;
   let scope = null;
-  let subject = title;
   let breaking = false;
+  // código de tarefa no início (ex.: "TVS-261 - 🚧 ..." ou "[JIRA-12] ...")
+  const tk = titleLine.trim().match(/^\[?([A-Za-z][A-Za-z0-9]*-\d+)\]?\s*(?:[-–]|:(?=\s))?\s*/);
+  const ticket = tk ? tk[1].toUpperCase() : null;
+  const { codes, rest: text } = stripGitmoji(tk ? titleLine.trim().slice(tk[0].length) : titleLine.trim());
+  let subject = text || title;
+  const infer = (s) => (KEYWORDS.find(([, re]) => re.test(s)) || ['update'])[0];
 
-  const m = title.match(/^(\w+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/);
+  const m = subject.match(/^(\w+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/);
   if (m && ALIASES[m[1].toLowerCase()]) {
     type = ALIASES[m[1].toLowerCase()];
     scope = m[2] || null;
     breaking = !!m[3] || /BREAKING CHANGE/.test(body);
     subject = m[4];
+  } else if (codes.length) {
+    // Gitmoji: usa o primeiro emoji com tipo conhecido; senão deduz pelo texto
+    type = codes.map((c) => GITMOJI[c]?.[1]).find(Boolean) || (text ? infer(text) : 'update');
+    breaking = codes.includes('boom');
+    // "Painel - Listagem de contratos" → área "Painel"
+    const sc = subject.match(/^([\p{L}\d][\p{L}\d ()/._]{1,30}?)\s+[-–]\s+(.+)$/u);
+    if (sc && sc[1].trim().split(/\s+/).length <= 3 && !/^(corre[çc][ãa]o|correcao|ajustes?|fix|bug|wip|update|att)$/i.test(sc[1].trim())) {
+      scope = sc[1].trim();
+      subject = sc[2].trim();
+    }
   } else {
-    type = (KEYWORDS.find(([, re]) => re.test(title)) || ['update'])[0];
+    type = infer(title);
   }
 
   const info = TYPE_INFO[type];
-  let summary = `${cap(info.verb)}${scope ? ` na área “${scope}”` : ''}: ${subject.replace(/\.$/, '')}.`;
+  subject = subject.replace(/[\s.-]+$/, '') || info.label;
+  let summary = `${cap(info.verb)}${scope ? ` na área “${scope}”` : ''}: ${subject}.`;
+  if (scope && /^v?\d+(\.\d+)+$/i.test(scope)) summary = `${cap(info.verb)} (versão ${scope}): ${subject}.`;
+  if (!text && codes.length) summary = `${cap(info.verb)}.`;
   if (type === 'merge') summary = `Integra alterações de outra branch: ${subject}.`;
   if (breaking) summary += ' ⚠️ Contém alteração incompatível com versões anteriores.';
+  if (ticket) summary += ` (tarefa ${ticket})`;
 
   const author = raw.commit?.author || {};
   return {
@@ -87,6 +160,7 @@ export function parseCommit(raw) {
     typeLabel: info.label,
     typeColor: info.color,
     scope,
+    ticket,
     breaking,
     summary,
     date: author.date || raw.commit?.committer?.date,
@@ -122,7 +196,7 @@ export function classifyFile(path) {
   if (
     /(^|\/)(package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|dockerfile|docker-compose\.ya?ml|\.env[\w.]*|\.gitignore|\.eslintrc[\w.]*|\.prettierrc[\w.]*|tsconfig[\w.]*\.json|requirements\.txt|pyproject\.toml|pom\.xml|build\.gradle|makefile|procfile)$/.test(p) ||
     /(^|\/)\.github\//.test(p) || /(^|\/)k8s\//.test(p) ||
-    /\.config\.\w+$/.test(p) || ['yml', 'yaml', 'toml', 'ini', 'lock'].includes(ext)
+    /\.config\.\w+$/.test(p) || ['yml', 'yaml', 'toml', 'ini', 'lock', 'war', 'jar', 'ear'].includes(ext)
   ) return 'config';
   if (/(^|\/)(server|api|backend|routes?|controllers?|models?|services?|middlewares?)\//.test(p) || ['py', 'go', 'java', 'rb', 'php', 'cs', 'rs', 'kt', 'scala'].includes(ext)) return 'backend';
   if (['jsx', 'tsx', 'vue', 'svelte', 'html', 'astro'].includes(ext) || /(^|\/)(components?|pages|views|screens|client|frontend|public|ui)\//.test(p)) return 'frontend';

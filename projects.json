@@ -1,5 +1,13 @@
 {
   "user": "",
   "exclude": [],
-  "projects": []
+  "projects": [
+    { "repo": "varletjean/AditivoApostilamentoSESCOOP", "title": "Aditivo e Apostilamento SESCOOP" },
+    { "repo": "Charlenet05/PROJETOS-FLUIG", "title": "Projetos Fluig" },
+    { "repo": "varletjean/app-hub", "title": "App Hub" },
+    { "repo": "varletjean/historico-projetos", "title": "Histórico de Projetos" },
+    { "repo": "varletjean/Aditivo-OCB", "title": "Aditivo OCB" },
+    { "repo": "varletjean/contAgua", "title": "Cont Água" },
+    { "repo": "varletjean/wdRelatoriosGerenciais", "title": "Relatórios Gerenciais" }
+  ]
 }

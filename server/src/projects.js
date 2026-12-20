@@ -96,6 +96,7 @@ const IMG_EXT = /\.(png|jpe?g|gif|webp)$/i;
 const BADGE = /shields\.io|badge|badgen|travis-ci|codecov|forthebadge|komarev|readme-stats|skillicons|simpleicons|devicon|vercel\.com\/button|deploy-button|\.svg(\?|$)/i;
 const SHOT_DIR = /(^|\/)(screenshots?|screens?|prints?|capturas?|previews?|demo|gifs?)\//i;
 const SOFT_DIR = /(^|\/)(images?|imgs?|imagens|docs?|media|\.github)\//i;
+const SHOT_NAME = /screen|shot|print|tela|captura|preview|demo/i;
 const NOT_SHOT = /node_modules|favicon|logo|icon|sprite|avatar|apple-touch|android-chrome|(^|\/)vendor\//i;
 
 function rawBase(repo, branch, isPrivate) {
@@ -132,7 +133,8 @@ function collectScreenshots({ repo, branch, isPrivate, files, readme, configured
   }
 
   const inShotDir = files.filter((f) => IMG_EXT.test(f) && SHOT_DIR.test(f) && !NOT_SHOT.test(f));
-  const inSoftDir = files.filter((f) => IMG_EXT.test(f) && !SHOT_DIR.test(f) && SOFT_DIR.test(f) && !NOT_SHOT.test(f));
+  // pastas genéricas (img/, images/, docs/) costumam guardar recursos do próprio app: só entra se o nome indicar captura
+  const inSoftDir = files.filter((f) => IMG_EXT.test(f) && !SHOT_DIR.test(f) && SOFT_DIR.test(f) && !NOT_SHOT.test(f) && SHOT_NAME.test(f.split('/').pop()));
   for (const f of [...inShotDir, ...inSoftDir]) add(base + f.split('/').map(encodeURIComponent).join('/'), 'repo');
 
   return shots.slice(0, 16);
@@ -145,9 +147,9 @@ function detectStage({ repo, files, commits, homepage, entry }) {
 
   const testFiles = files.filter((f) => /(^|\/)(__tests__|tests?|spec|e2e|cypress)\//i.test(f) || /(^|\/)tests?\.\w+$/i.test(f) || /\.(test|spec)\.\w+$/i.test(f) || /(^|\/)test_\w+\.py$/.test(f));
   const workflows = files.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/i.test(f));
-  const deployFiles = files.filter((f) => /(^|\/)(vercel\.json|netlify\.toml|Procfile|fly\.toml|render\.yaml|app\.yaml|firebase\.json|Dockerfile|docker-compose\.ya?ml|serverless\.ya?ml)$/i.test(f) || /^k8s\//i.test(f));
+  const deployFiles = files.filter((f) => /(^|\/)(vercel\.json|netlify\.toml|Procfile|fly\.toml|render\.yaml|app\.yaml|firebase\.json|serverless\.ya?ml)$/i.test(f));
   const deployWorkflow = workflows.find((f) => /deploy|release|pages|publish|cd\b/i.test(f));
-  const deployMsg = commits.find((c) => /\b(deploy\w*|release|produ[cç][aã]o|publica\w*|v\d+\.\d+\.\d+)\b/i.test(c.title) || /^v?\d+\.\d+\.\d+$/.test(c.title));
+  const deployMsg = commits.find((c) => /\b(deploy\w*|release|produ[cç][aã]o|publica\w*|v[1-9]\d*(\.\d+)*)\b/i.test(c.title) || /^v?[1-9]\d*\.\d+\.\d+$/.test(c.title));
   const validationMsg = commits.find((c) => /\b(homolog\w*|staging|review|valida\w*|qa|aprova\w*)\b/i.test(c.title));
   const testCommits = commits.filter((c) => c.type === 'test').length;
 

@@ -701,11 +701,16 @@ export function createCity(container, projects, callbacks = {}) {
     animating = true;
   }
 
-  function fitAll(instant = false) {
-    const visibleTop = ENTRANCE_H + Math.min(maxFloors, 120) * FLOOR_H + 120;
+  // full = true enquadra a cidade inteira; false mantém um zoom legível com a rua embaixo
+  function fitAll(instant = false, full = false) {
+    const top = ENTRANCE_H + maxFloors * FLOOR_H + 120;
     const bottom = -SIDEWALK_H - ROAD_H - 20;
-    const zoom = Math.min(width / (cityW + GAP * 2 + 60), height / (visibleTop - bottom));
-    const v = { cx: cityCenter, cy: (visibleTop + bottom) / 2, zoom };
+    const fitWidth = width / (cityW + GAP * 2 + 60);
+    let zoom = Math.min(fitWidth, height / (top - bottom));
+    if (!full) zoom = Math.min(Math.max(fitWidth, 0.5), Math.max(zoom, 0.85));
+    const halfH = height / 2 / zoom;
+    const cy = top - bottom <= halfH * 2 ? (top + bottom) / 2 : bottom + halfH;
+    const v = { cx: cityCenter, cy, zoom };
     if (instant) {
       Object.assign(view, v);
       clampView(view);
@@ -938,7 +943,7 @@ export function createCity(container, projects, callbacks = {}) {
   frame();
 
   return {
-    fitAll: () => fitAll(false),
+    fitAll: () => fitAll(false, true),
     focusBuilding,
     zoomBy(f) {
       flyTo({ ...view, zoom: view.zoom * f });
