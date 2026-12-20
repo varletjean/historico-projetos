@@ -53,8 +53,8 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; }
 .tabs button.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 4px 20px rgba(244,114,182,0.35); }
 
 .content { flex: 1; padding: 20px 24px 32px; min-height: 0; }
-.app.tab-cidade { height: 100vh; overflow: hidden; }
-.tab-cidade .content { padding: 0; display: flex; }
+.app.tab-cidade, .app.tab-arcade { height: 100vh; overflow: hidden; }
+.tab-cidade .content, .tab-arcade .content { padding: 0; display: flex; }
 
 .btn {
   display: inline-flex; align-items: center; gap: 6px; justify-content: center;
@@ -219,6 +219,29 @@ input[type='range'] { accent-color: var(--accent); width: 140px; }
 .legend-items i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 .city-tooltip .tt-title { margin-top: 4px; }
 .city-error { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); }
+
+/* ---------- arcade */
+.arcade { position: relative; flex: 1; min-height: 360px; overflow: hidden; background: #000; }
+.arcade-canvas { position: absolute; inset: 0; }
+.arcade-canvas canvas:focus { outline: none; }
+.arcade-hud {
+  position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px;
+  background: rgba(8, 6, 20, 0.78); border: 2px solid #fb923c; border-radius: 4px;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12.5px; box-shadow: 4px 4px 0 rgba(0,0,0,0.5);
+}
+.arcade-hud.top-left { top: 12px; left: 12px; max-width: 340px; }
+.arcade-hud.top-right { top: 12px; right: 12px; }
+.arcade-hud.bottom-left { bottom: 12px; left: 12px; flex-direction: row; flex-wrap: wrap; gap: 4px 14px; border-color: #475569; color: #cbd5e1; font-size: 11.5px; max-width: calc(100% - 200px); }
+.arcade-title { color: #fde68a; letter-spacing: 3px; font-size: 15px; text-shadow: 2px 2px 0 #b45309; }
+.hud-line b { color: #fde68a; }
+.hud-line em { color: #4ade80; font-style: normal; }
+.arcade-hud select { background: #111827; color: #fde68a; border: 1px solid #fb923c; border-radius: 3px; padding: 5px 8px; font: inherit; }
+.arcade-hud kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin-right: 2px; border: 1px solid #64748b; border-bottom-width: 2px; border-radius: 3px; text-align: center; color: #fde68a; font-size: 11px; }
+.arcade-pad { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(2, 48px); gap: 6px; }
+.arcade-pad button { border: 2px solid #fb923c; background: rgba(8, 6, 20, 0.75); color: #fde68a; border-radius: 8px; font-size: 18px; cursor: pointer; touch-action: none; user-select: none; }
+.arcade-pad button:active { background: #fb923c; color: #111; }
+.pad-up { grid-column: 2; grid-row: 1; } .pad-left { grid-column: 1; grid-row: 2; } .pad-down { grid-column: 2; grid-row: 2; } .pad-right { grid-column: 3; grid-row: 2; } .pad-action { grid-column: 3; grid-row: 1; }
+@media (hover: hover) and (pointer: fine) { .arcade-pad { opacity: 0.35; } .arcade-pad:hover { opacity: 1; } }
 
 /* ---------- modal */
 .modal-backdrop {

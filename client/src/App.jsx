@@ -4,6 +4,7 @@ import { fmtDate, plural } from './utils.jsx';
 import Timeline from './tabs/Timeline.jsx';
 import Kanban from './tabs/Kanban.jsx';
 import City from './tabs/City.jsx';
+import Arcade from './tabs/Arcade.jsx';
 import ProjectModal from './components/ProjectModal.jsx';
 import CommitModal from './components/CommitModal.jsx';
 
@@ -11,6 +12,7 @@ const TABS = [
   { key: 'timeline', label: 'Timeline', icon: '🕒' },
   { key: 'kanban', label: 'Kanban', icon: '📋' },
   { key: 'cidade', label: 'Cidade', icon: '🌃' },
+  { key: 'arcade', label: 'Arcade', icon: '🕹️' },
 ];
 
 export default function App() {
@@ -106,6 +108,9 @@ export default function App() {
             {tab === 'kanban' && <Kanban projects={projects} onSelect={(p) => openProject(p, 'commits')} />}
             {tab === 'cidade' && (
               <City projects={projects} types={data.types} onFloorClick={openCommit} onFacadeClick={(p) => openProject(p)} />
+            )}
+            {tab === 'arcade' && (
+              <Arcade projects={projects} paused={!!commitModal || !!projectModal} onCommit={openCommit} />
             )}
           </>
         )}

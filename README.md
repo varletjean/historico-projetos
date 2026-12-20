@@ -8,6 +8,7 @@ Node.js (Express) no back-end, React + Vite no front-end e three.js na cidade.
 | 🕒 **Timeline** | Cada projeto vira uma barra que vai do primeiro ao último commit, com a intensidade de commits desenhada dentro dela. Clique para abrir os detalhes. |
 | 📋 **Kanban** | Cards nas colunas Início → Desenvolvimento → Testes → Validação → Deploy em produção. O card abre os commits já explicados, com os prints. |
 | 🌃 **Cidade** | Cidade noturna em 2D: cada prédio é um projeto e cada andar é um commit (o térreo é o primeiro). A fachada traz o nome e as datas. Clique em um andar para ver o que mudou naquele commit. |
+| 🕹️ **Arcade** | Jogo pixel-art *Sobe & Desce*: escolha um prédio, o personagem chama um táxi e entra. Lá dentro, ande (← →), use o elevador (↑ ↓, segure para acelerar) e encontre secretárias e estagiários: eles trombam em você, os papéis voam e o commit daquele andar se abre. A barra à direita mostra todos os andares e leva o elevador direto ao andar clicado. |
 
 ## Como rodar (desenvolvimento)
 
