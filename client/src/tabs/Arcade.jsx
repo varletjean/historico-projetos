@@ -1,5 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { createArcade } from '../arcade/game.js';
+import { createArcade, CHARACTERS } from '../arcade/game.js';
+
+const CHAR_INFO = {
+  taxi: { icon: '🚕', label: 'Táxi', hint: 'Escolha um prédio: o personagem chama um táxi e vai até lá.' },
+  kong: { icon: '🦍', label: 'Gorila gigante', hint: 'Escolha um prédio: o gorila escala por fora e arranca os papéis das janelas.' },
+  horse: { icon: '🐴', label: 'Cavalo', hint: 'Escolha um prédio: o personagem vai a cavalo e entra montado.' },
+  pogo: { icon: '🦘', label: 'Pula-pula', hint: 'Escolha um prédio: o personagem vai pulando no pula-pula.' },
+};
+const CHAR_KEY = 'arcade-character';
+const savedCharacter = () => {
+  try {
+    const c = localStorage.getItem(CHAR_KEY);
+    return CHARACTERS.includes(c) ? c : 'taxi';
+  } catch {
+    return 'taxi';
+  }
+};
 
 const PAD = [
   { key: 'left', label: '◀' },
@@ -12,7 +28,10 @@ export default function Arcade({ projects, paused, onCommit }) {
   const containerRef = useRef(null);
   const gameRef = useRef(null);
   const cbRef = useRef({});
+  const [character, setCharacter] = useState(savedCharacter);
   const [state, setState] = useState({ scene: 'street' });
+  const charRef = useRef(character);
+  charRef.current = character;
   const [error, setError] = useState(null);
 
   cbRef.current = { onCommit };
@@ -21,6 +40,7 @@ export default function Arcade({ projects, paused, onCommit }) {
     let game;
     try {
       game = createArcade(containerRef.current, projects, {
+        character: charRef.current,
         onState: setState,
         onCommit: (p, i) => cbRef.current.onCommit(p, i),
       });
@@ -50,7 +70,19 @@ export default function Arcade({ projects, paused, onCommit }) {
     onPointerCancel: () => gameRef.current?.press(key, false),
   });
 
-  const insideBuilding = state.scene === 'inside';
+  const chooseCharacter = (c) => {
+    if (gameRef.current?.setCharacter(c) === false) return;
+    setCharacter(c);
+    try {
+      localStorage.setItem(CHAR_KEY, c);
+    } catch {
+      /* sem armazenamento */
+    }
+  };
+
+  const climbing = state.scene === 'climb';
+  const insideBuilding = state.scene === 'inside' || climbing;
+  const busy = !!state.stage || !!state.transition;
 
   return (
     <div className="arcade">
@@ -59,7 +91,15 @@ export default function Arcade({ projects, paused, onCommit }) {
 
       <div className="arcade-hud top-left">
         <strong className="arcade-title">SOBE &amp; DESCE</strong>
-        {insideBuilding ? (
+        {climbing ? (
+          <>
+            <span className="hud-line">🦍 {state.name}</span>
+            <span className="hud-line">
+              Andar <b>{state.floor}</b> / {state.total} {state.grabbing && <em>· arrancando papéis</em>}
+            </span>
+            <span className="hud-line">📄 Papéis arrancados: <b>{state.read}</b> / {state.total}</span>
+          </>
+        ) : insideBuilding ? (
           <>
             <span className="hud-line">🏢 {state.name}</span>
             <span className="hud-line">
@@ -68,15 +108,35 @@ export default function Arcade({ projects, paused, onCommit }) {
             <span className="hud-line">📄 Papéis recebidos: <b>{state.read}</b> / {state.total}</span>
           </>
         ) : (
-          <span className="hud-line muted">Escolha um prédio: o personagem chama um táxi e vai até lá.</span>
+          <span className="hud-line muted">{CHAR_INFO[character].hint}</span>
         )}
       </div>
 
       <div className="arcade-hud top-right">
         {!insideBuilding ? (
+          <>
+          <div className="char-picker" role="radiogroup" aria-label="Personagem">
+            {CHARACTERS.map((c) => (
+              <button
+                key={c}
+                role="radio"
+                aria-checked={character === c}
+                className={character === c ? 'active' : ''}
+                disabled={busy}
+                title={CHAR_INFO[c].label}
+                onClick={(e) => {
+                  chooseCharacter(c);
+                  e.currentTarget.blur();
+                }}
+              >
+                <span>{CHAR_INFO[c].icon}</span>
+                <small>{CHAR_INFO[c].label}</small>
+              </button>
+            ))}
+          </div>
           <select
             value=""
-            disabled={!!state.stage}
+            disabled={busy}
             onChange={(e) => {
               if (e.target.value !== '') gameRef.current?.select(Number(e.target.value));
               e.target.blur();
@@ -87,13 +147,23 @@ export default function Arcade({ projects, paused, onCommit }) {
               <option key={p.id} value={i}>{p.name} ({p.commitCount} andares)</option>
             ))}
           </select>
+          </>
         ) : (
-          <button className="btn small" onClick={() => gameRef.current?.exit()}>🚪 Sair do prédio</button>
+          <button className="btn small" onClick={() => gameRef.current?.exit()}>
+            {climbing ? '⬇️ Descer do prédio' : '🚪 Sair do prédio'}
+          </button>
         )}
       </div>
 
       <div className="arcade-hud bottom-left help">
-        {insideBuilding ? (
+        {climbing ? (
+          <>
+            <span>Clique em um andar (ou na barra à direita): o gorila vai até lá e arranca os papéis</span>
+            <span><kbd>↑</kbd><kbd>↓</kbd> escala (segure para acelerar)</span>
+            <span><kbd>Espaço</kbd> enfia a mão na janela</span>
+            <span><kbd>Esc</kbd> desce</span>
+          </>
+        ) : insideBuilding ? (
           <>
             <span><kbd>←</kbd><kbd>→</kbd> andar</span>
             <span><kbd>↑</kbd><kbd>↓</kbd> elevador (segure para acelerar)</span>

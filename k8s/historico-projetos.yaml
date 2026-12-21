@@ -4,7 +4,7 @@
 #    - kind:     kind load docker-image historico-projetos:latest
 #    - minikube: minikube image load historico-projetos:latest
 # 2) (opcional) token do GitHub:
-#    kubectl -n historico-projetos create secret generic github-token --from-literal=GITHUB_TOKEN=ghp_xxx
+#    kubectl -n historico-projetos create secret generic github-token --from-literal=GTOKEN=ghp_xxx
 #    (crie o namespace antes, aplicando este arquivo uma vez, ou com: kubectl create namespace historico-projetos)
 # 3) kubectl apply -f k8s/historico-projetos.yaml
 # 4) Acesse http://localhost:30080  (minikube: minikube service -n historico-projetos historico-projetos)
@@ -74,11 +74,11 @@ spec:
                 configMapKeyRef:
                   name: historico-projetos-config
                   key: MAX_COMMITS
-            - name: GITHUB_TOKEN
+            - name: GTOKEN
               valueFrom:
                 secretKeyRef:
                   name: github-token
-                  key: GITHUB_TOKEN
+                  key: GTOKEN
                   optional: true
           volumeMounts:
             - name: config

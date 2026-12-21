@@ -18,7 +18,7 @@ function headers(accept = 'application/vnd.github+json') {
     'User-Agent': 'historico-projetos-app',
     'X-GitHub-Api-Version': '2022-11-28',
   };
-  if (process.env.GITHUB_TOKEN) h.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  if (process.env.GTOKEN) h.Authorization = `Bearer ${process.env.GTOKEN}`;
   return h;
 }
 
@@ -54,9 +54,9 @@ export async function gh(path, { ttl = 3600_000 } = {}) {
     let msg = `GitHub respondeu ${res.status} para ${path}`;
     if ((res.status === 403 || res.status === 429) && remaining === '0') {
       const reset = new Date(Number(res.headers.get('x-ratelimit-reset')) * 1000);
-      msg = `Limite de requisições do GitHub atingido (renova às ${reset.toLocaleTimeString('pt-BR')}). Configure GITHUB_TOKEN no .env.`;
+      msg = `Limite de requisições do GitHub atingido (renova às ${reset.toLocaleTimeString('pt-BR')}). Configure GTOKEN no .env.`;
     } else if (res.status === 404) {
-      msg = `Repositório ou recurso não encontrado: ${path} (é privado? configure GITHUB_TOKEN)`;
+      msg = `Repositório ou recurso não encontrado: ${path} (é privado? configure GTOKEN)`;
     } else if (res.status === 409) {
       msg = `Repositório vazio: ${path}`;
     }

@@ -6,7 +6,7 @@ services:
     ports:
       - "8080:3001"
     environment:
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GTOKEN: ${GTOKEN:-}
       CACHE_TTL_MINUTES: ${CACHE_TTL_MINUTES:-60}
       MAX_COMMITS: ${MAX_COMMITS:-400}
     volumes:

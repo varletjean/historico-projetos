@@ -3,8 +3,16 @@
 // Prédio: cada andar é um commit; secretárias e estagiários entregam a pilha de papéis (detalhes do commit).
 
 const FH = 44; // altura de um andar (pixels virtuais)
+const CH = 28; // altura de um andar visto por fora (escalada do gorila)
 const WALK = 62;
 const NPC_SPEED = 40;
+
+// Personagens jogáveis
+export const CHARACTERS = ['taxi', 'kong', 'horse', 'pogo'];
+const SPEED = { taxi: 1, kong: 2.2, horse: 2.8, pogo: 1.7 }; // multiplicador do passo na rua
+const INSIDE_SPEED = { taxi: 1, horse: 1.5, pogo: 1.15 };
+const TOP_H = { taxi: 22, kong: 31, horse: 31, pogo: 32 }; // altura do sprite (para balões)
+const GO_LINE = { kong: 'UH! UH!', horse: 'Iiirrá!', pogo: 'Boing!' };
 
 const PAL = {
   player: { hair: '#3b2a20', skin: '#f2c29b', shirt: '#14b8a6', shade: '#0f766e', legs: '#334155', shoes: '#111827', acc: '#fb923c' },
@@ -157,6 +165,151 @@ export function createArcade(container, projects, cb = {}) {
     g.restore();
   }
 
+  function drawHorseRider(x, y, o = {}) {
+    const dir = o.dir || 1;
+    const ph = o.walking ? Math.floor(o.anim * 12) % 4 : -1;
+    const bob = ph === 1 || ph === 3 ? -1 : 0;
+    const HC = '#8b5a2b';
+    const HD = '#6b4220';
+    const MN = '#2b1a10';
+    g.save();
+    g.translate(Math.round(x), Math.round(y));
+    g.scale(dir, 1);
+    if (o.alpha != null) g.globalAlpha = o.alpha;
+    // pernas (galope)
+    const OFF = [-2, 0, 2, 0];
+    [[-6, 0], [-4, 2], [2, 1], [4, 3]].forEach(([lx, k]) => {
+      const off = ph < 0 ? 0 : OFF[(ph + k) % 4];
+      const lift = off !== 0 ? 1 : 0;
+      R(lx + off, -7 + bob, 2, 6 - lift, k % 2 ? HD : HC);
+      R(lx + off, -1 - lift, 2, 1, '#1f1308');
+    });
+    // corpo, pescoço e cabeça
+    R(-7, -13 + bob, 13, 7, HC);
+    R(-7, -7 + bob, 13, 1, HD);
+    R(4, -18 + bob, 3, 6, HC);
+    R(5, -21 + bob, 6, 4, HC);
+    R(9, -19 + bob, 3, 3, HD);
+    R(11, -18 + bob, 1, 1, '#111827');
+    R(7, -20 + bob, 1, 1, '#111827');
+    R(5, -23 + bob, 2, 2, HC);
+    R(3, -20 + bob, 2, 8, MN);
+    R(-9, -13 + bob, 2, 2, MN);
+    R(-10, -11 + bob + (ph >= 0 ? ph % 2 : 0), 2, 6, MN);
+    // sela e rédea
+    R(-3, -14 + bob, 6, 2, '#7f1d1d');
+    R(-2, -12 + bob, 1, 3, '#fbbf24');
+    g.globalAlpha = 1;
+    drawPerson(-1, -8 + bob, 'player', { dir: 1, alpha: o.alpha, seed: o.seed, carry: false });
+    if (o.alpha != null) g.globalAlpha = o.alpha;
+    R(1, -14 + bob, 6, 1, '#451a03');
+    g.restore();
+  }
+
+  function drawPogo(x, y, o = {}) {
+    const dir = o.dir || 1;
+    const amp = o.small ? 2 : o.walking ? 7 : 4;
+    const b = Math.round(Math.abs(Math.sin(time * (o.walking ? 9 : 6) + (o.seed || 0))) * amp);
+    const tip = -b;
+    const pogoPart = (fn) => {
+      g.save();
+      g.translate(Math.round(x), Math.round(y));
+      g.scale(dir, 1);
+      if (o.alpha != null) g.globalAlpha = o.alpha;
+      fn();
+      g.restore();
+    };
+    pogoPart(() => {
+      R(-1, tip - 4, 2, 4, '#9ca3af');
+      R(-1, tip - 3, 2, 1, '#4b5563');
+      R(-1, tip - 1, 2, 1, '#111827');
+      R(-4, tip - 6, 8, 2, '#ef4444');
+      if (b === 0) R(-3, 0, 6, 1, 'rgba(0,0,0,0.35)');
+    });
+    drawPerson(x, y + tip - 5, 'player', { dir, alpha: o.alpha, seed: o.seed });
+    pogoPart(() => {
+      R(1, tip - 19, 1, 14, '#e5e7eb');
+      R(-2, tip - 19, 7, 1, '#111827');
+      R(4, tip - 19, 1, 2, '#ef4444');
+    });
+  }
+
+  function drawKong(x, y, o = {}) {
+    const dir = o.dir || 1;
+    const F = '#3b2a20';
+    const D = '#24170f';
+    const C = '#6b4f3a';
+    const S = '#b08968';
+    const pose = o.pose || 'walk';
+    g.save();
+    g.translate(Math.round(x), Math.round(y));
+    g.scale(dir, 1);
+    if (o.alpha != null) g.globalAlpha = o.alpha;
+    if (pose === 'walk') {
+      const step = o.walking ? (Math.floor(o.anim * 6) % 2 ? 1 : -1) : 0;
+      const br = o.walking ? 0 : Math.round(Math.sin(time * 2) * 0.5);
+      R(-12 - step, -19 + br, 4, 16, F); // braço de trás
+      R(-13 - step, -3, 5, 3, D);
+      R(-7 + step, -8, 4, 8, F); // pernas
+      R(1 - step, -8, 4, 8, F);
+      R(-8 + step, -1, 5, 1, D);
+      R(1 - step, -1, 5, 1, D);
+      R(-10, -23 + br, 17, 15, F); // corpo
+      R(-10, -23 + br, 17, 2, D);
+      R(-2, -20 + br, 8, 9, C);
+      R(3, -30 + br, 9, 9, F); // cabeça
+      R(6, -27 + br, 6, 6, S);
+      R(5, -28 + br, 7, 1, D);
+      R(8, -26 + br, 1, 1, '#111827');
+      R(10, -26 + br, 1, 1, '#111827');
+      R(8, -23 + br, 3, 1, D);
+      R(6 + step, -20 + br, 4, 17, F); // braço da frente
+      R(5 + step, -3, 6, 3, D);
+    } else {
+      // agarrado à parede (à direita), escalando ou enfiando a mão na janela
+      const a = Math.floor(o.climbAnim || 0) % 2 ? 3 : -3;
+      const grab = pose === 'grab';
+      R(-6, -9, 4, 7, F);
+      R(-3, -4 + a / 3, 9, 3, F);
+      R(4, -5 + a / 3, 3, 4, D);
+      R(-9, -26, 15, 18, F);
+      R(-9, -26, 2, 18, D);
+      R(-1, -23, 7, 11, C);
+      R(1, -33, 9, 9, F);
+      R(5, -30, 6, 6, S);
+      R(4, -31, 7, 1, D);
+      R(8, -29, 1, 1, '#111827');
+      R(10, -29, 1, 1, '#111827');
+      R(7, -26, 3, 1, D);
+      if (grab) {
+        R(3, -40, 4, 16, F); // braço de trás segura a parede
+        R(3, -42, 5, 3, D);
+        const ext = Math.round((o.grab || 0) * 9);
+        R(5, -21, 6 + ext, 4, F);
+        R(10 + ext, -22, 4, 6, D);
+        if (o.carry) {
+          const wob = Math.round(Math.sin(time * 14) * 0.6);
+          R(9 + ext, -27 + wob, 8, 6, '#f8fafc');
+          R(9 + ext, -25 + wob, 8, 1, '#cbd5e1');
+          R(10 + ext, -28 + wob, 7, 1, '#e2e8f0');
+        }
+      } else {
+        R(3, -40 + a, 4, 16, F);
+        R(3, -42 + a, 5, 3, D);
+        R(6, -36 - a, 4, 14, F);
+        R(6, -38 - a, 5, 3, D);
+      }
+    }
+    g.restore();
+  }
+
+  function drawPlayer(x, y, o = {}) {
+    if (character === 'horse') drawHorseRider(x, y, o);
+    else if (character === 'pogo') drawPogo(x, y, o);
+    else if (character === 'kong') drawKong(x, y, o);
+    else drawPerson(x, y, 'player', o);
+  }
+
   function drawTaxi(x, y, dir) {
     g.save();
     g.translate(Math.round(x), Math.round(y));
@@ -207,8 +360,10 @@ export function createArcade(container, projects, cb = {}) {
     hover: -1,
     balloonT: 0,
   };
-  let scene = 'street';
+  let scene = 'street'; // 'street' | 'inside' | 'climb'
   let inside = null;
+  let climb = null;
+  let character = CHARACTERS.includes(cb.character) ? cb.character : 'taxi';
   let fade = null; // { t, dir: 1 escurecendo | -1 clareando, then }
   let toast = null;
 
@@ -282,6 +437,10 @@ export function createArcade(container, projects, cb = {}) {
       canvas.style.cursor = street.hover >= 0 && !street.seq ? 'pointer' : drag?.moved > 3 ? 'grabbing' : 'default';
     } else if (scene === 'inside') {
       canvas.style.cursor = hitMinimap(p.x, p.y) != null ? 'pointer' : 'default';
+    } else if (scene === 'climb' && climb) {
+      const k = hitMinimap(p.x, p.y) ?? hitFacade(p.x, p.y);
+      climb.hover = k ?? -1;
+      canvas.style.cursor = k != null ? 'pointer' : 'default';
     }
   }
   function onUp(e) {
@@ -293,6 +452,9 @@ export function createArcade(container, projects, cb = {}) {
       } else if (scene === 'inside') {
         const k = hitMinimap(p.x, p.y);
         if (k != null) travelTo(k);
+      } else if (scene === 'climb') {
+        const k = hitMinimap(p.x, p.y) ?? hitFacade(p.x, p.y);
+        if (k != null) selectFloor(k);
       }
     }
     drag = null;
@@ -325,14 +487,18 @@ export function createArcade(container, projects, cb = {}) {
     if (street.seq || scene !== 'street' || fade) return;
     const b = buildings[i];
     const doorX = b.x + b.w / 2;
+    const kong = character === 'kong';
+    const destX = kong ? b.x - 9 : doorX; // o gorila vai até a lateral do prédio
     const P = street.player;
-    if (Math.abs(P.x - doorX) < 4) {
-      street.seq = { stage: 'enter', t: 0, i, doorX, dir: 1 };
+    street.follow = true;
+    if (Math.abs(P.x - destX) < 4) {
+      P.x = destX;
+      if (kong) P.dir = 1;
+      street.seq = { stage: kong ? 'scale' : 'enter', t: 0, i, doorX, destX, dir: 1 };
       return;
     }
-    const dir = doorX >= P.x ? 1 : -1;
-    street.seq = { stage: 'call', t: 0, i, doorX, dir };
-    street.follow = true;
+    const dir = destX >= P.x ? 1 : -1;
+    street.seq = { stage: character === 'taxi' ? 'call' : 'go', t: 0, i, doorX, destX, dir };
     P.dir = dir;
   }
 
@@ -381,6 +547,27 @@ export function createArcade(container, projects, cb = {}) {
         if (Math.abs(dx) < 0.5 && s.t > 0.3) {
           s.stage = 'enter';
           s.t = 0;
+        }
+      } else if (s.stage === 'go') {
+        // a cavalo, no pula-pula ou o gorila: vão por conta própria
+        const dx = s.destX - P.x;
+        if (s.t > 0.35) {
+          P.x += Math.sign(dx) * Math.min(Math.abs(dx), WALK * SPEED[character] * dt);
+          P.walking = Math.abs(dx) > 0.5;
+          P.dir = Math.sign(dx) || P.dir;
+        }
+        if (Math.abs(dx) < 0.5 && s.t > 0.4) {
+          s.stage = character === 'kong' ? 'scale' : 'enter';
+          s.t = 0;
+          if (character === 'kong') P.dir = 1;
+        }
+      } else if (s.stage === 'scale') {
+        // o gorila começa a subir pela lateral do prédio
+        P.climbY = Math.min(46, s.t * 40);
+        P.climbAnim = (P.climbAnim || 0) + dt * 7;
+        if (s.t > 0.85 && !fade) {
+          const idx = s.i;
+          fade = { t: 0, dir: 1, then: () => enterClimb(idx) };
         }
       } else if (s.stage === 'enter') {
         buildings[s.i].door = Math.min(1, s.t * 4);
@@ -502,10 +689,13 @@ export function createArcade(container, projects, cb = {}) {
     // táxi e personagem
     if (street.taxi) drawTaxi(street.taxi.x - cam, gy + 16, street.taxi.dir);
     const P = street.player;
-    if (P.visible) drawPerson(P.x - cam, gy + 3, 'player', { dir: P.dir, walking: P.walking, anim: P.anim, alpha: P.alpha });
+    const climbY = character === 'kong' ? P.climbY || 0 : 0;
+    if (P.visible) drawPlayer(P.x - cam, gy + 3 - climbY, { dir: P.dir, walking: P.walking, anim: P.anim, alpha: P.alpha, pose: climbY > 0 ? 'climb' : 'walk', climbAnim: P.climbAnim });
     const s = street.seq;
-    if (s && s.stage === 'call') balloon(P.x - cam, gy - 20, 'TÁXI!', 6);
-    if (!s && scene === 'street' && Math.sin(time * 1.2) > 0.6) balloon(P.x - cam, gy - 20, 'Qual prédio?', 4.2);
+    const by = gy + 2 - TOP_H[character] - climbY;
+    if (s && s.stage === 'call') balloon(P.x - cam, by, 'TÁXI!', 6);
+    if (s && s.stage === 'go' && s.t < 0.9) balloon(P.x - cam, by, GO_LINE[character], 5);
+    if (!s && scene === 'street' && Math.sin(time * 1.2) > 0.6) balloon(P.x - cam, by, character === 'kong' ? 'Qual prédio? UH!' : 'Qual prédio?', 4.2);
   }
 
   // ---------------------------------------------------------- prédio (interior)
@@ -624,11 +814,30 @@ export function createArcade(container, projects, cb = {}) {
   }
 
   function hitMinimap(x, y) {
-    if (!inside || inside.n < 1) return null;
+    const n = inside ? inside.n : climb ? climb.n : 0;
+    if (n < 1) return null;
     const top = 12;
     const bottom = H - 14;
     if (x < W - 16 || x > W - 2 || y < top || y > bottom) return null;
-    return clamp(Math.round(((bottom - y) / (bottom - top)) * inside.n), 0, inside.n);
+    return clamp(Math.round(((bottom - y) / (bottom - top)) * n), 0, n);
+  }
+
+  function drawMinimap(n, commits, read, posFloor, markFloor, markColor) {
+    if (n < 1) return;
+    const top = 12;
+    const bottom = H - 14;
+    R(W - 13, top - 2, 9, bottom - top + 4, '#0b0d17');
+    const segH = (bottom - top) / (n + 1);
+    for (let k = 1; k <= n; k++) {
+      const y0 = bottom - (k + 1) * segH;
+      g.globalAlpha = read.has(k) ? 1 : 0.45;
+      R(W - 11, y0, 5, Math.max(1, segH), commits[k - 1].typeColor);
+    }
+    g.globalAlpha = 1;
+    const my = bottom - (posFloor + 0.5) * segH;
+    R(W - 16, my - 1, 3, 3, '#ffffff');
+    const py = bottom - (markFloor + 0.5) * segH;
+    R(W - 4, py - 1, 2, 3, markColor);
   }
 
   function updateInside(dt) {
@@ -661,7 +870,7 @@ export function createArcade(container, projects, cb = {}) {
     } else if (!P.inElev) {
       const mv = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       if (mv) {
-        P.x += mv * WALK * dt;
+        P.x += mv * WALK * (INSIDE_SPEED[character] || 1) * dt;
         P.dir = mv;
         P.walking = true;
       }
@@ -755,7 +964,7 @@ export function createArcade(container, projects, cb = {}) {
           if (k !== here) n.state = 'return';
           else {
             const dx = P.x - n.x;
-            if (Math.abs(dx) > 6) {
+            if (Math.abs(dx) > (character === 'horse' ? 13 : 6)) {
               // apressa o passo quando está perto
               n.x += Math.sign(dx) * NPC_SPEED * (Math.abs(dx) < 40 ? 1.6 : 1) * dt;
               n.dir = Math.sign(dx);
@@ -918,7 +1127,7 @@ export function createArcade(container, projects, cb = {}) {
     R(sc - 11, cy - 33, 22, 32, '#fef3c7');
     R(sc - 7, cy - 33, 14, 1, '#ffffff');
     R(sc - 11, cy - 4, 22, 3, '#d6d3d1');
-    if (P.inElev) drawPerson(sc, cy - 1, 'player', { dir: P.dir, seed: 1 });
+    if (P.inElev) drawPlayer(sc, cy - 1, { dir: P.dir, seed: 1, small: true });
     const open = E.doors;
     const half = 11 * (1 - open);
     R(sc - 11, cy - 33, half, 32, '#94a3b8');
@@ -943,10 +1152,10 @@ export function createArcade(container, projects, cb = {}) {
     }
     if (!P.inElev) {
       P.anim += P.walking ? 1 / 60 : 0;
-      drawPerson(P.x, sy(P.wy), 'player', { dir: P.dir, walking: P.walking, anim: P.anim, alpha: P.stun > 0 && Math.floor(P.stun * 20) % 2 ? 0.55 : 1 });
+      drawPlayer(P.x, sy(P.wy), { dir: P.dir, walking: P.walking, anim: P.anim, alpha: P.stun > 0 && Math.floor(P.stun * 20) % 2 ? 0.55 : 1 });
       if (P.stun > 0.1) for (let i = 0; i < 3; i++) {
         const a = time * 8 + (i * Math.PI * 2) / 3;
-        R(P.x + Math.cos(a) * 5, sy(P.wy) - 25 + Math.sin(a) * 1.5, 1, 1, '#fde68a');
+        R(P.x + Math.cos(a) * 5, sy(P.wy) - TOP_H[character] - 3 + Math.sin(a) * 1.5, 1, 1, '#fde68a');
       }
     }
     for (const s of inside.papers) {
@@ -966,23 +1175,303 @@ export function createArcade(container, projects, cb = {}) {
     }
     if (inside.welcome > 0 && !P.inElev && P.floor === 0) balloon(Math.round(W * 0.78) + 4, sy(0) - 22, `Bem-vindo! São ${n} andares.`, 4);
 
-    // minimapa
-    if (n >= 1) {
-      const top = 12;
-      const bottom = H - 14;
-      R(W - 13, top - 2, 9, bottom - top + 4, '#0b0d17');
-      const segH = (bottom - top) / (n + 1);
-      for (let k = 1; k <= n; k++) {
-        const y0 = bottom - (k + 1) * segH;
-        g.globalAlpha = inside.read.has(k) ? 1 : 0.45;
-        R(W - 11, y0, 5, Math.max(1, segH), p.commits[k - 1].typeColor);
-      }
-      g.globalAlpha = 1;
-      const my = bottom - (E.y / FH + 0.5) * segH;
-      R(W - 16, my - 1, 3, 3, '#ffffff');
-      const py = bottom - (P.floor + 0.5) * segH;
-      R(W - 4, py - 1, 2, 3, PAL.player.shirt);
+    drawMinimap(n, p.commits, inside.read, E.y / FH, P.floor, PAL.player.shirt);
+  }
+
+  // ---------------------------------------------------------- escalada (gorila, visto por fora)
+  const facadeX = () => Math.round(Math.max(44, W * 0.27));
+  const facadeW = () => clamp(Math.round(W * 0.3), 70, 150);
+  const kongX = () => facadeX() - 10;
+  const climbSY = (wy) => Math.round(H - 14 - (wy - climb.camY));
+
+  function enterClimb(i) {
+    const b = buildings[i];
+    scene = 'climb';
+    street.seq = null;
+    street.taxi = null;
+    street.player.climbY = 0;
+    climb = {
+      b,
+      p: b.p,
+      n: b.n,
+      read: readSets.get(b.p.id),
+      K: { y: 0, v: 0, mode: 'idle', target: 0, hold: 0, anim: 0, grab: 0, grabT: 0, grabK: 0, pendingGrab: false, carry: false },
+      papers: [],
+      camY: 0,
+      hover: -1,
+    };
+    say('Clique em um andar · ↑ ↓ escala · Espaço enfia a mão na janela', 4);
+  }
+
+  function exitClimb() {
+    if (!climb || fade) return;
+    const b = climb.b;
+    fade = {
+      t: 0,
+      dir: 1,
+      then: () => {
+        scene = 'street';
+        climb = null;
+        const P = street.player;
+        P.x = b.x - 9;
+        P.dir = -1;
+        P.visible = true;
+        P.alpha = 1;
+        P.climbY = 0;
+        street.follow = true;
+      },
+    };
+  }
+
+  function hitFacade(x, y) {
+    if (!climb || x < facadeX() - 16 || x > W - 18) return null;
+    const k = Math.floor((H - 14 - y + climb.camY) / CH);
+    return k >= 1 && k <= climb.n ? k : null;
+  }
+
+  function selectFloor(k) {
+    if (!climb || climb.K.mode === 'grab') return;
+    const K = climb.K;
+    K.target = clamp(k, 0, climb.n);
+    K.mode = 'auto';
+    K.pendingGrab = K.target > 0;
+  }
+
+  function startGrab(k) {
+    Object.assign(climb.K, { mode: 'grab', grabK: k, grabT: 0, grab: 0, v: 0, spawned: false, opened: false, carry: false, pendingGrab: false });
+  }
+
+  function spawnClimbPapers() {
+    const K = climb.K;
+    const hx = kongX() + 18;
+    const hy = K.y + 19;
+    for (let i = 0; i < 18; i++) {
+      const fly = i % 2 === 0; // metade sai voando com o vento, metade cai rodopiando
+      climb.papers.push({
+        x: hx + (Math.random() - 0.5) * 6,
+        wy: hy + Math.random() * 5,
+        vx: fly ? -(40 + Math.random() * 60) : (Math.random() - 0.5) * 50,
+        vy: fly ? 25 + Math.random() * 45 : Math.random() * 25,
+        grav: fly ? 14 : 60,
+        term: fly ? 10 : 32,
+        wind: fly ? -(10 + Math.random() * 20) : 0,
+        flut: fly ? 20 : 45,
+        rot: Math.random() * 6,
+        vr: (Math.random() - 0.5) * 16,
+        landed: false,
+        life: 5 + Math.random() * 3,
+      });
     }
+  }
+
+  function updateClimb(dt) {
+    const { K } = climb;
+    const maxY = climb.n * CH;
+    const dirIn = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+
+    for (const s of climb.papers) {
+      if (!s.landed) {
+        s.vy = Math.max(-s.term, s.vy - s.grav * dt);
+        s.vx = (s.vx + s.wind * dt) * (1 - dt * 0.5);
+        s.x += s.vx * dt + Math.sin(time * 5 + s.rot) * s.flut * dt;
+        s.wy += s.vy * dt;
+        s.rot += s.vr * dt;
+        if (s.wy <= 0) {
+          s.wy = 0;
+          s.landed = true;
+          s.life = Math.min(s.life, 1.5);
+        }
+      }
+      s.life -= dt;
+    }
+    climb.papers = climb.papers.filter((s) => s.life > 0 && s.x > -40 && s.x < W + 40);
+
+    if (K.mode === 'grab') {
+      K.grabT += dt;
+      const t = K.grabT;
+      K.grab = t < 0.3 ? t / 0.3 : t < 0.5 ? 1 : t < 0.85 ? 1 - (t - 0.5) / 0.35 : 0;
+      if (t >= 0.5 && !K.spawned) {
+        K.spawned = true;
+        K.carry = true;
+        spawnClimbPapers();
+      }
+      if (t >= 0.95 && !K.opened) {
+        K.opened = true;
+        climb.read.add(K.grabK);
+        cb.onCommit?.(climb.p, K.grabK - 1);
+      }
+      if (t > 1.3) {
+        K.mode = 'idle';
+        K.carry = false;
+      }
+    } else {
+      if (dirIn) {
+        K.mode = 'manual';
+        K.pendingGrab = false;
+        K.hold += dt;
+      } else if (K.mode === 'manual') {
+        const f = K.y / CH;
+        K.target = clamp(Math.abs(K.v) < 2 ? Math.round(f) : K.v > 0 ? Math.ceil(f - 0.02) : Math.floor(f + 0.02), 0, climb.n);
+        K.mode = 'auto';
+        K.hold = 0;
+      }
+      if (K.mode === 'manual') {
+        const maxSp = CH * (2.5 + Math.min(20, K.hold * K.hold * 4));
+        K.v = clamp(K.v + dirIn * CH * 16 * dt, -maxSp, maxSp);
+        if (Math.sign(K.v) !== dirIn) K.v += dirIn * CH * 30 * dt;
+        K.y += K.v * dt;
+        if (K.y < 0 || K.y > maxY) {
+          K.y = clamp(K.y, 0, maxY);
+          K.v = 0;
+        }
+      } else if (K.mode === 'auto') {
+        const dist = K.target * CH - K.y;
+        K.v = Math.sign(dist) * Math.min(CH * 24, Math.sqrt(2 * CH * 18 * Math.abs(dist)) + CH * 0.6);
+        const stepY = K.v * dt;
+        if (Math.abs(stepY) >= Math.abs(dist)) {
+          K.y = K.target * CH;
+          K.v = 0;
+          K.mode = 'idle';
+          if (K.pendingGrab && K.target > 0) startGrab(K.target);
+          K.pendingGrab = false;
+        } else K.y += stepY;
+      }
+      if (K.mode === 'idle' && just.has('action')) {
+        const f = Math.round(K.y / CH);
+        if (f > 0) startGrab(f);
+        else say('Suba até um andar primeiro (↑)', 1.6);
+      }
+    }
+    K.anim += (Math.abs(K.v) * dt) / 9;
+
+    const top = (climb.n + 1) * CH + 50;
+    const target = clamp(K.y - (H - 14) * 0.35, 0, Math.max(0, top - (H - 14)));
+    climb.camY += (target - climb.camY) * Math.min(1, dt * 6);
+  }
+
+  function drawClimb() {
+    const { K, n, p, b } = climb;
+    const sy = climbSY;
+    const cam = climb.camY;
+    const fx = facadeX();
+    const fw = facadeW();
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 90; i++) {
+      const y = Math.floor(((hash(i, 9) * H * 2 + cam * 0.15) % (H * 1.2)) - H * 0.1);
+      if (hash(i, Math.floor(time * 1.5 + i)) > 0.15) R(Math.floor(hash(i, 7) * W), y, 1, 1, hash(i, 3) > 0.8 ? '#fde68a' : '#c7d2fe');
+    }
+    // silhueta distante (afunda devagar conforme o gorila sobe)
+    const gyFar = H - 14 + cam * 0.55;
+    if (gyFar - 110 < H) {
+      for (let i = -1; i < W / 40 + 2; i++) {
+        const w = 24 + Math.floor(hash(i, 21) * 26);
+        const h = 30 + Math.floor(hash(i, 22) * 80);
+        R(i * 40, gyFar - h, w, h, '#2a1740');
+        for (let wy = gyFar - h + 5; wy < gyFar - 8; wy += 7) for (let wx = i * 40 + 4; wx < i * 40 + w - 4; wx += 6) if (hash(wx, wy | 0) > 0.88) R(wx, wy, 2, 2, '#f59e0b');
+      }
+    }
+    // fachada
+    const topWy = (n + 1) * CH;
+    const roofY = sy(topWy);
+    const groundY = sy(0);
+    R(fx, Math.max(-2, roofY), fw, Math.min(H, groundY) - Math.max(-2, roofY), b.color);
+    R(fx + fw - 6, Math.max(-2, roofY), 6, Math.min(H, groundY) - Math.max(-2, roofY), shade(b.color, 0.75));
+    R(fx, Math.max(-2, roofY), 2, Math.min(H, groundY) - Math.max(-2, roofY), shade(b.color, 1.2));
+    const kmin = Math.max(0, Math.floor(cam / CH) - 1);
+    const kmax = Math.min(n, Math.ceil((cam + H) / CH) + 1);
+    const lx = fx + fw + 8;
+    const labelW = W - 22 - lx;
+    const cols = Math.max(1, Math.floor((fw - 22) / 12));
+    for (let k = kmin; k <= kmax; k++) {
+      const yb = sy(k * CH);
+      if (k === 0) {
+        const cx = fx + fw / 2 - 3;
+        R(fx + 4, yb - 26, fw - 14, 9, '#0b1020');
+        R(fx + 4, yb - 26, fw - 14, 1, b.accent);
+        T(p.name, fx + 4 + (fw - 14) / 2, yb - 24.5, { size: 4.4, align: 'center', color: '#fff', maxW: fw - 18 });
+        R(cx - 7, yb - 15, 14, 15, '#111827');
+        R(cx - 6, yb - 14, 12, 14, '#475569');
+        R(cx, yb - 14, 1, 14, '#1f2937');
+        continue;
+      }
+      const c = p.commits[k - 1];
+      const read = climb.read.has(k);
+      const hover = climb.hover === k;
+      R(fx - 2, yb - 1, fw + 4, 2, shade(b.color, 0.55));
+      R(fx - 2, yb - 1, 3, 2, c.typeColor);
+      for (let ci = 0; ci < cols; ci++) {
+        const wx = fx + 5 + ci * 12;
+        const wy = yb - 20;
+        const target = ci === 0;
+        const grabbing = target && K.mode === 'grab' && K.grabK === k && K.grabT > 0.2;
+        let col;
+        if (target) col = grabbing ? '#0b0d17' : read ? '#14532d' : '#fde68a';
+        else col = hash(b.seed, k * 17 + ci, Math.floor(time / 7 + hash(b.seed, k, ci) * 4)) > 0.45 ? '#fcd34d' : '#1e1b3a';
+        R(wx - 1, wy - 1, 10, 15, shade(b.color, 0.6));
+        R(wx, wy, 8, 13, col);
+        if (target && !read && !grabbing) {
+          R(wx + 1, wy + 7, 6, 4, '#f8fafc'); // pilha de papéis na janela
+          R(wx + 1, wy + 8, 6, 1, '#cbd5e1');
+          R(wx + 1, wy + 10, 6, 1, '#cbd5e1');
+        }
+        if (grabbing) {
+          R(wx - 2, wy - 3, 2, 2, '#bae6fd'); // cacos de vidro
+          R(wx + 8, wy + 13, 2, 1, '#bae6fd');
+        }
+        R(wx + 4, wy, 1, 13, 'rgba(15,23,42,0.5)');
+      }
+      R(fx + fw - 17, yb - 18, 11, 7, read ? '#14532d' : '#0b0d17');
+      T(String(k), fx + fw - 11.5, yb - 17, { size: 3.8, align: 'center', color: read ? '#86efac' : '#fde68a', maxW: 10 });
+      if (hover) {
+        R(fx - 4, yb - CH, fw + 8, 1, '#fff');
+        R(fx - 4, yb, fw + 8, 1, '#fff');
+        R(fx - 4, yb - CH, 1, CH, '#fff');
+        R(fx + fw + 3, yb - CH, 1, CH, '#fff');
+      }
+      if (labelW > 34) {
+        T(`#${k} · ${c.typeLabel} · ${fmt(c.date)}${read ? ' ✔' : ''}`, lx, yb - 22, { size: 3.6, color: c.typeColor, maxW: labelW });
+        T(c.title, lx, yb - 16, { size: 3.9, color: hover ? '#fde68a' : '#e2e8f0', bold: false, maxW: labelW });
+      }
+    }
+    // telhado
+    if (roofY > -30) {
+      R(fx - 3, roofY - 3, fw + 6, 3, shade(b.color, 0.55));
+      R(fx + fw * 0.3, roofY - 18, 1, 15, '#64748b');
+      if (Math.sin(time * 3) > 0.3) R(fx + fw * 0.3 - 1, roofY - 20, 3, 2, '#ef4444');
+      T('TERRAÇO · fim do histórico', fx + fw / 2, roofY - 12, { size: 3.8, align: 'center', color: '#c4b5fd' });
+    }
+    // rua
+    if (groundY < H) {
+      R(0, groundY, W, 4, '#57534e');
+      R(0, groundY + 4, W, H, '#1c1917');
+      for (let x = 0; x < W; x += 24) R(x, groundY + 12, 12, 1, '#facc15');
+    }
+    // gorila
+    const kx = kongX();
+    const ky = sy(K.y);
+    const standing = K.y < 1 && K.mode === 'idle';
+    drawKong(standing ? kx - 2 : kx, ky, { dir: 1, pose: standing ? 'walk' : K.mode === 'grab' ? 'grab' : 'climb', climbAnim: K.anim, grab: K.grab, carry: K.carry });
+    if (K.mode === 'grab' && K.grabT > 0.45 && K.grabT < 1.1) T('CRASH!', kx + 14, ky - 46 - (K.grabT - 0.45) * 12, { size: 6, align: 'center', color: '#fb923c' });
+    if (standing && Math.sin(time * 1.2) > 0.5) balloon(kx, ky - 33, 'Qual andar?', 4.2);
+    // papéis voando
+    for (const s of climb.papers) {
+      const x = Math.round(s.x);
+      const y = sy(s.wy);
+      g.globalAlpha = clamp(s.life, 0, 1);
+      const phase = Math.floor(((s.rot % 3) + 3) % 3);
+      if (s.landed) R(x - 2, y - 1, 5, 1, '#f1f5f9');
+      else if (phase === 0) { R(x - 2, y - 2, 5, 3, '#f8fafc'); R(x - 1, y - 1, 3, 1, '#94a3b8'); }
+      else if (phase === 1) { R(x - 1, y - 2, 3, 4, '#f1f5f9'); R(x, y - 1, 1, 2, '#94a3b8'); }
+      else R(x - 2, y - 1, 5, 1, '#e2e8f0');
+      g.globalAlpha = 1;
+    }
+    drawMinimap(n, p.commits, climb.read, K.y / CH, Math.round(K.y / CH), '#a16207');
+  }
+
+  function exitAny() {
+    if (scene === 'inside') exitBuilding();
+    else if (scene === 'climb') exitClimb();
   }
 
   // ---------------------------------------------------------- estado para a interface
@@ -990,7 +1479,10 @@ export function createArcade(container, projects, cb = {}) {
   function emitState() {
     const st = inside
       ? { scene, project: inside.p.id, name: inside.p.name, floor: inside.P.floor, total: inside.n, read: inside.read.size, inElev: inside.P.inElev }
-      : { scene, stage: street.seq?.stage || null };
+      : climb
+        ? { scene, project: climb.p.id, name: climb.p.name, floor: Math.round(climb.K.y / CH), total: climb.n, read: climb.read.size, grabbing: climb.K.mode === 'grab' }
+        : { scene, stage: street.seq?.stage || null };
+    st.character = character;
     if (fade) st.transition = true;
     const key = JSON.stringify(st);
     if (key !== lastState) {
@@ -1008,9 +1500,10 @@ export function createArcade(container, projects, cb = {}) {
     last = now;
     if (!paused) {
       time += dt;
-      if (just.has('exit') && scene === 'inside') exitBuilding();
+      if (just.has('exit')) exitAny();
       if (scene === 'street') updateStreet(dt);
-      else if (inside && !fade) updateInside(dt);
+      else if (scene === 'inside' && inside && !fade) updateInside(dt);
+      else if (scene === 'climb' && climb && !fade) updateClimb(dt);
       if (fade) {
         fade.t += dt * fade.dir * 2.6;
         if (fade.dir > 0 && fade.t >= 1) {
@@ -1028,7 +1521,8 @@ export function createArcade(container, projects, cb = {}) {
 
     g.imageSmoothingEnabled = false;
     if (scene === 'street') drawStreet();
-    else if (inside) drawInside();
+    else if (scene === 'inside' && inside) drawInside();
+    else if (scene === 'climb' && climb) drawClimb();
     if (toast) {
       const w = Math.min(W - 20, toast.msg.length * charW(4.2) + 12);
       g.globalAlpha = 0.85;
@@ -1056,7 +1550,13 @@ export function createArcade(container, projects, cb = {}) {
 
   return {
     select: (i) => startTrip(i),
-    exit: () => exitBuilding(),
+    exit: () => exitAny(),
+    setCharacter(c) {
+      if (!CHARACTERS.includes(c) || scene !== 'street' || street.seq || fade) return false;
+      character = c;
+      Object.assign(street.player, { climbY: 0, alpha: 1, visible: true, walking: false });
+      return true;
+    },
     press,
     travelTo,
     setPaused(v) {

@@ -1,0 +1,37 @@
+# Compose para produção na VPS da Hostinger.
+# Usa a imagem publicada pelo GitHub Actions no GitHub Container Registry (ghcr.io),
+# então a VPS não precisa do código-fonte nem compilar nada.
+#
+# Na VPS (pasta /opt/historico-projetos, por exemplo), deixe ao lado deste arquivo:
+#   - projects.json  (lista de repositórios; o deploy do GitHub Actions copia automaticamente)
+#   - .env           (GTOKEN etc.; o deploy também gera a partir dos secrets)
+#
+# Subir manualmente:
+#   docker compose -f docker-compose.hostinger.yml pull
+#   docker compose -f docker-compose.hostinger.yml up -d
+
+services:
+  app:
+    image: ${IMAGE:-ghcr.io/varletjean/historico-projetos:latest}
+    container_name: historico-projetos
+    ports:
+      # porta pública da VPS -> porta interna da API
+      - "${APP_PORT:-8080}:3001"
+    environment:
+      NODE_ENV: production
+      GTOKEN: ${GTOKEN:-}
+      CACHE_TTL_MINUTES: ${CACHE_TTL_MINUTES:-60}
+      MAX_COMMITS: ${MAX_COMMITS:-400}
+    volumes:
+      # edite projects.json e clique em "Atualizar" no app (não precisa reiniciar)
+      - ./projects.json:/config/projects.json:ro
+      - cache:/data/cache
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  cache:

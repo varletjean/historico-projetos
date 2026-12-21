@@ -24,7 +24,7 @@ app.get('/api/projects', wrap((req) => listProjects({ refresh: req.query.refresh
 app.get('/api/projects/:owner/:repo/readme', wrap((req) => getReadme(repoOf(req))));
 app.get('/api/projects/:owner/:repo/commits/:sha', wrap((req) => getCommitDetail(repoOf(req), req.params.sha)));
 
-// Proxy de imagens para repositórios privados (usa o GITHUB_TOKEN do servidor).
+// Proxy de imagens para repositórios privados (usa o GTOKEN do servidor).
 app.get('/api/projects/:owner/:repo/raw/*file', async (req, res) => {
   try {
     const file = [].concat(req.params.file).join('/');
@@ -48,5 +48,5 @@ if (fs.existsSync(dist)) {
 
 app.listen(PORT, () => {
   console.log(`API rodando em http://localhost:${PORT}`);
-  if (!process.env.GITHUB_TOKEN) console.log('Dica: defina GITHUB_TOKEN no .env para evitar o limite de 60 req/h do GitHub.');
+  if (!process.env.GTOKEN) console.log('Dica: defina GTOKEN no .env para evitar o limite de 60 req/h do GitHub.');
 });

@@ -14,7 +14,7 @@ Node.js (Express) no back-end, React + Vite no front-end e three.js na cidade.
 
 ```bash
 npm install
-cp .env.example .env        # opcional: coloque seu GITHUB_TOKEN
+cp .env.example .env        # opcional: coloque seu GTOKEN
 npm run dev                 # API em :3001 e front-end em http://localhost:5173
 ```
 
@@ -50,7 +50,7 @@ Edite o `projects.json` na raiz (veja `projects.example.json`):
 
 Depois de editar, clique em **↻ Atualizar** no app. Os dados ficam em cache por 60 minutos (`CACHE_TTL_MINUTES`).
 
-> **Token do GitHub:** sem token, a API do GitHub permite 60 requisições por hora, e cada projeto consome umas 4 ou mais. Crie um token em <https://github.com/settings/tokens> e coloque em `GITHUB_TOKEN` no `.env`. Ele também é necessário para repositórios privados.
+> **Token do GitHub:** sem token, a API do GitHub permite 60 requisições por hora, e cada projeto consome umas 4 ou mais. Crie um token em <https://github.com/settings/tokens> e coloque em `GTOKEN` no `.env`. Ele também é necessário para repositórios privados.
 
 ## Como os commits são explicados
 
@@ -67,13 +67,13 @@ O servidor gera as explicações em português sem depender de IA:
 docker compose up --build          # http://localhost:8080
 ```
 
-O `docker-compose.yml` monta o `projects.json` local dentro do container. Para trocar os projetos, basta editar o arquivo e clicar em Atualizar, sem rebuild. O token é lido da variável `GITHUB_TOKEN` (do shell ou do `.env`).
+O `docker-compose.yml` monta o `projects.json` local dentro do container. Para trocar os projetos, basta editar o arquivo e clicar em Atualizar, sem rebuild. O token é lido da variável `GTOKEN` (do shell ou do `.env`).
 
 Sem compose:
 
 ```bash
 docker build -t historico-projetos .
-docker run -p 8080:3001 -e GITHUB_TOKEN=ghp_xxx -v "$PWD/projects.json:/config/projects.json:ro" historico-projetos
+docker run -p 8080:3001 -e GTOKEN=ghp_xxx -v "$PWD/projects.json:/config/projects.json:ro" historico-projetos
 ```
 
 ## Kubernetes (local)
@@ -87,7 +87,7 @@ docker build -t historico-projetos:latest .
 
 kubectl apply -f k8s/historico-projetos.yaml
 # opcional, token do GitHub:
-kubectl -n historico-projetos create secret generic github-token --from-literal=GITHUB_TOKEN=ghp_xxx
+kubectl -n historico-projetos create secret generic github-token --from-literal=GTOKEN=ghp_xxx
 kubectl -n historico-projetos rollout restart deployment/historico-projetos
 ```
 

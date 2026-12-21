@@ -1,0 +1,113 @@
+# Publica a imagem no GitHub Container Registry e faz o deploy na VPS da Hostinger.
+#
+# Secrets necessários (Settings > Secrets and variables > Actions):
+#   VPS_HOST         IP ou domínio da VPS
+#   VPS_USER         usuário SSH (ex.: root)
+#   VPS_SSH_KEY      chave privada SSH (a pública vai em ~/.ssh/authorized_keys da VPS)
+#   GTOKEN           (opcional) token do GitHub usado pelo app para ler os repositórios
+# Variables opcionais (mesma tela, aba "Variables"):
+#   VPS_PORT (padrão 22) · DEPLOY_DIR (padrão /opt/historico-projetos) · APP_PORT (padrão 8080)
+
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=,format=long
+            type=semver,pattern={{version}}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/historico-projetos' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copiar compose e projects.json para a VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ vars.VPS_PORT || 22 }}
+          source: docker-compose.hostinger.yml,projects.json
+          target: ${{ env.DEPLOY_DIR }}
+
+      - name: Atualizar o container
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          IMAGE_TAG: ${{ env.IMAGE }}:${{ github.sha }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_GTOKEN: ${{ secrets.GTOKEN }}
+          APP_PORT: ${{ vars.APP_PORT || '8080' }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ vars.VPS_PORT || 22 }}
+          envs: DEPLOY_DIR,IMAGE_TAG,GHCR_USER,GHCR_TOKEN,APP_GTOKEN,APP_PORT
+          script_stop: true
+          script: |
+            cd "$DEPLOY_DIR"
+            umask 077
+            cat > .env <<EOF
+            IMAGE=${IMAGE_TAG}
+            APP_PORT=${APP_PORT}
+            GTOKEN=${APP_GTOKEN}
+            CACHE_TTL_MINUTES=60
+            MAX_COMMITS=400
+            EOF
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker compose -f docker-compose.hostinger.yml pull
+            docker compose -f docker-compose.hostinger.yml up -d --remove-orphans
+            docker logout ghcr.io
+            docker image prune -f
+            sleep 8
+            docker compose -f docker-compose.hostinger.yml ps
+            docker inspect --format '{{.State.Health.Status}}' historico-projetos || true
