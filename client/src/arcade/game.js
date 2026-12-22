@@ -364,6 +364,23 @@ export function createArcade(container, projects, cb = {}) {
   let inside = null;
   let climb = null;
   let character = CHARACTERS.includes(cb.character) ? cb.character : 'taxi';
+
+  // ---------------------------------------------------------- som
+  const play = (name) => cb.sound?.play(name);
+  const STEP_FX = { taxi: 'step', horse: 'clop', kong: 'stomp', pogo: 'boing' };
+  const STEP_RATE = { taxi: 4, horse: 7, kong: 3, pogo: 9 / Math.PI }; // pula-pula: acompanha o quique
+  let stepTick = -1;
+  function walkSound(walking) {
+    if (!walking) {
+      stepTick = -1;
+      return;
+    }
+    const tick = Math.floor(time * STEP_RATE[character]);
+    if (tick !== stepTick) {
+      stepTick = tick;
+      play(STEP_FX[character]);
+    }
+  }
   let fade = null; // { t, dir: 1 escurecendo | -1 clareando, then }
   let toast = null;
 
@@ -406,6 +423,7 @@ export function createArcade(container, projects, cb = {}) {
     const name = KEYMAP[e.key];
     if (!name || paused) return;
     if (e.type === 'keydown' && performance.now() < resumeAt) return;
+    cb.sound?.unlock();
     e.preventDefault();
     if (e.repeat && !(name in keys)) return;
     press(name, e.type === 'keydown');
@@ -419,6 +437,7 @@ export function createArcade(container, projects, cb = {}) {
   }
   let drag = null;
   function onDown(e) {
+    cb.sound?.unlock();
     canvas.focus();
     canvas.setPointerCapture(e.pointerId);
     drag = { ...toScreen(e), cam: street.camX, moved: 0 };
@@ -500,6 +519,7 @@ export function createArcade(container, projects, cb = {}) {
     const dir = destX >= P.x ? 1 : -1;
     street.seq = { stage: character === 'taxi' ? 'call' : 'go', t: 0, i, doorX, destX, dir };
     P.dir = dir;
+    play({ taxi: 'horn', kong: 'roar', horse: 'neigh', pogo: 'boing' }[character]);
   }
 
   function updateStreet(dt) {
@@ -518,6 +538,7 @@ export function createArcade(container, projects, cb = {}) {
       if (s.stage === 'call') {
         if (s.t > 0.35 && !street.taxi) street.taxi = { x: street.camX + (s.dir > 0 ? -40 : W + 40), dir: s.dir, v: 0 };
         if (street.taxi && moveTaxi(P.x, 170)) {
+          play('carDoor');
           s.stage = 'board';
           s.t = 0;
         }
@@ -525,6 +546,7 @@ export function createArcade(container, projects, cb = {}) {
         P.alpha = Math.max(0, 1 - s.t * 3);
         if (s.t > 0.45) {
           P.visible = false;
+          play('engine');
           s.stage = 'ride';
           s.t = 0;
         }
@@ -534,6 +556,7 @@ export function createArcade(container, projects, cb = {}) {
           P.dir = -s.dir;
           P.visible = true;
           P.alpha = 1;
+          play('carDoor');
           s.stage = 'alight';
           s.t = 0;
         }
@@ -564,12 +587,18 @@ export function createArcade(container, projects, cb = {}) {
       } else if (s.stage === 'scale') {
         // o gorila começa a subir pela lateral do prédio
         P.climbY = Math.min(46, s.t * 40);
+        const before = Math.floor(P.climbAnim || 0);
         P.climbAnim = (P.climbAnim || 0) + dt * 7;
+        if (Math.floor(P.climbAnim) !== before) play('grip');
         if (s.t > 0.85 && !fade) {
           const idx = s.i;
           fade = { t: 0, dir: 1, then: () => enterClimb(idx) };
         }
       } else if (s.stage === 'enter') {
+        if (!s.doorSnd) {
+          s.doorSnd = true;
+          play('door');
+        }
         buildings[s.i].door = Math.min(1, s.t * 4);
         P.alpha = clamp(1 - (s.t - 0.35) * 4, 0, 1);
         if (s.t > 0.6 && !fade) {
@@ -587,6 +616,7 @@ export function createArcade(container, projects, cb = {}) {
       }
     }
     if (P.walking || P.visible) P.anim += dt;
+    walkSound(P.walking);
     // câmera
     if (street.follow) {
       const focus = street.taxi && (s?.stage === 'ride' || s?.stage === 'call') ? (s.stage === 'ride' ? street.taxi.x : P.x) : P.x;
@@ -778,11 +808,14 @@ export function createArcade(container, projects, cb = {}) {
       });
     }
     inside.bumpFx = { x, wy, t: 0.7 };
+    play('pof');
+    play('papers');
   }
 
   function openCommit(k) {
     if (k < 1 || k > inside.n) return;
     inside.read.add(k);
+    play('open');
     cb.onCommit?.(inside.p, k - 1);
   }
 
@@ -808,8 +841,10 @@ export function createArcade(container, projects, cb = {}) {
     if (!inside) return;
     if (!inside.P.inElev) {
       say('Entre no elevador (↑ ou ↓ na porta) para viajar');
+      play('deny');
       return;
     }
+    play('select');
     callElev(k);
   }
 
@@ -875,7 +910,7 @@ export function createArcade(container, projects, cb = {}) {
         P.walking = true;
       }
       P.x = clamp(P.x, 13, W - 22);
-      if (P.floor === 0 && P.x <= 13 && keys.left) return exitBuilding();
+      if (P.floor === 0 && P.x <= 13 && keys.left) return exitAny();
       const near = Math.abs(P.x - sc) < 10;
       if (near && (just.has('up') || just.has('down'))) {
         if (E.mode === 'idle' && elevFloor() === P.floor && E.doors > 0.85) enterElev();
@@ -935,11 +970,14 @@ export function createArcade(container, projects, cb = {}) {
           E.y = E.target * FH;
           E.v = 0;
           E.mode = 'idle';
+          play('ding');
         } else E.y += stepY;
       }
     } else {
       E.doors = Math.min(1, E.doors + dt * 3);
     }
+    if (Math.abs(E.v) > FH) play('elevMove');
+    walkSound(P.walking);
     if (P.inElev) {
       P.wy = E.y;
       P.floor = elevFloor();
@@ -1235,6 +1273,7 @@ export function createArcade(container, projects, cb = {}) {
     K.target = clamp(k, 0, climb.n);
     K.mode = 'auto';
     K.pendingGrab = K.target > 0;
+    play('select');
   }
 
   function startGrab(k) {
@@ -1242,6 +1281,8 @@ export function createArcade(container, projects, cb = {}) {
   }
 
   function spawnClimbPapers() {
+    play('crash');
+    play('papers');
     const K = climb.K;
     const hx = kongX() + 18;
     const hy = K.y + 19;
@@ -1298,6 +1339,7 @@ export function createArcade(container, projects, cb = {}) {
       if (t >= 0.95 && !K.opened) {
         K.opened = true;
         climb.read.add(K.grabK);
+        play('open');
         cb.onCommit?.(climb.p, K.grabK - 1);
       }
       if (t > 1.3) {
@@ -1339,10 +1381,15 @@ export function createArcade(container, projects, cb = {}) {
       if (K.mode === 'idle' && just.has('action')) {
         const f = Math.round(K.y / CH);
         if (f > 0) startGrab(f);
-        else say('Suba até um andar primeiro (↑)', 1.6);
+        else {
+          say('Suba até um andar primeiro (↑)', 1.6);
+          play('deny');
+        }
       }
     }
+    const gripBefore = Math.floor(K.anim);
     K.anim += (Math.abs(K.v) * dt) / 9;
+    if (Math.floor(K.anim) !== gripBefore) play('grip');
 
     const top = (climb.n + 1) * CH + 50;
     const target = clamp(K.y - (H - 14) * 0.35, 0, Math.max(0, top - (H - 14)));
@@ -1470,8 +1517,11 @@ export function createArcade(container, projects, cb = {}) {
   }
 
   function exitAny() {
+    if (fade) return;
     if (scene === 'inside') exitBuilding();
     else if (scene === 'climb') exitClimb();
+    else return;
+    play('whoosh');
   }
 
   // ---------------------------------------------------------- estado para a interface

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createArcade, CHARACTERS } from '../arcade/game.js';
+import { createSound } from '../arcade/sound.js';
 
 const CHAR_INFO = {
   taxi: { icon: '🚕', label: 'Táxi', hint: 'Escolha um prédio: o personagem chama um táxi e vai até lá.' },
@@ -8,6 +9,21 @@ const CHAR_INFO = {
   pogo: { icon: '🦘', label: 'Pula-pula', hint: 'Escolha um prédio: o personagem vai pulando no pula-pula.' },
 };
 const CHAR_KEY = 'arcade-character';
+const MUTE_KEY = 'arcade-muted';
+const store = (k, v) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* sem armazenamento */
+  }
+};
+const savedMuted = () => {
+  try {
+    return localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 const savedCharacter = () => {
   try {
     const c = localStorage.getItem(CHAR_KEY);
@@ -32,6 +48,21 @@ export default function Arcade({ projects, paused, onCommit }) {
   const [state, setState] = useState({ scene: 'street' });
   const charRef = useRef(character);
   charRef.current = character;
+  const [muted, setMuted] = useState(savedMuted);
+  const soundRef = useRef(null);
+  if (!soundRef.current) soundRef.current = createSound({ muted });
+
+  useEffect(() => () => soundRef.current?.dispose(), []);
+
+  const toggleMute = (e) => {
+    const v = !muted;
+    soundRef.current.unlock();
+    soundRef.current.setMuted(v);
+    setMuted(v);
+    store(MUTE_KEY, v ? '1' : '0');
+    if (!v) soundRef.current.play('select');
+    e.currentTarget.blur();
+  };
   const [error, setError] = useState(null);
 
   cbRef.current = { onCommit };
@@ -41,6 +72,7 @@ export default function Arcade({ projects, paused, onCommit }) {
     try {
       game = createArcade(containerRef.current, projects, {
         character: charRef.current,
+        sound: soundRef.current,
         onState: setState,
         onCommit: (p, i) => cbRef.current.onCommit(p, i),
       });
@@ -63,6 +95,7 @@ export default function Arcade({ projects, paused, onCommit }) {
   const hold = (key) => ({
     onPointerDown: (e) => {
       e.preventDefault();
+      soundRef.current.unlock();
       gameRef.current?.press(key, true);
     },
     onPointerUp: () => gameRef.current?.press(key, false),
@@ -71,13 +104,11 @@ export default function Arcade({ projects, paused, onCommit }) {
   });
 
   const chooseCharacter = (c) => {
+    soundRef.current.unlock();
     if (gameRef.current?.setCharacter(c) === false) return;
+    soundRef.current.play('select');
     setCharacter(c);
-    try {
-      localStorage.setItem(CHAR_KEY, c);
-    } catch {
-      /* sem armazenamento */
-    }
+    store(CHAR_KEY, c);
   };
 
   const climbing = state.scene === 'climb';
@@ -90,7 +121,12 @@ export default function Arcade({ projects, paused, onCommit }) {
       {error && <div className="banner error city-error">{error}</div>}
 
       <div className="arcade-hud top-left">
-        <strong className="arcade-title">SOBE &amp; DESCE</strong>
+        <div className="arcade-title-row">
+          <strong className="arcade-title">SOBE &amp; DESCE</strong>
+          <button className="sound-toggle" onClick={toggleMute} title={muted ? 'Ligar o som' : 'Desligar o som'} aria-pressed={!muted}>
+            {muted ? '🔇' : '🔊'}
+          </button>
+        </div>
         {climbing ? (
           <>
             <span className="hud-line">🦍 {state.name}</span>
@@ -138,6 +174,7 @@ export default function Arcade({ projects, paused, onCommit }) {
             value=""
             disabled={busy}
             onChange={(e) => {
+              soundRef.current.unlock();
               if (e.target.value !== '') gameRef.current?.select(Number(e.target.value));
               e.target.blur();
             }}

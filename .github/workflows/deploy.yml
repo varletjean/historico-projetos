@@ -31,7 +31,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: docker/setup-buildx-action@v3
 
@@ -65,49 +65,90 @@ jobs:
     environment: production
     env:
       DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/historico-projetos' }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+      APP_PORT: ${{ vars.APP_PORT || '8080' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Copiar compose e projects.json para a VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ vars.VPS_PORT || 22 }}
-          source: docker-compose.hostinger.yml,projects.json
-          target: ${{ env.DEPLOY_DIR }}
+      - name: Conferir os secrets
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          ok=1
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::Secret $v não configurado (Settings > Secrets and variables > Actions)"; ok=0; fi
+          done
+          if [ -n "$VPS_SSH_KEY" ] && ! printf '%s\n' "$VPS_SSH_KEY" | grep -q -- '-----BEGIN'; then
+            echo "::error::VPS_SSH_KEY não parece uma chave privada: cole o arquivo inteiro, incluindo as linhas -----BEGIN ... e -----END ..."
+            ok=0
+          fi
+          [ "$ok" = 1 ] || exit 1
+          echo "Destino: $VPS_USER@$VPS_HOST:$VPS_PORT  pasta: $DEPLOY_DIR"
+
+      - name: Preparar a chave SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY inválida ou protegida por senha (gere uma chave sem passphrase)"; exit 1; }
+          ssh-keyscan -T 15 -p "$VPS_PORT" "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || { echo "::error::Não consegui alcançar $VPS_HOST na porta $VPS_PORT (IP errado, SSH em outra porta ou firewall bloqueando)"; exit 1; }
+          cat > ~/.ssh/config <<CFG
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port $VPS_PORT
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            ConnectTimeout 20
+            ServerAliveInterval 15
+          CFG
+
+      - name: Testar a conexão
+        run: |
+          ssh vps 'echo "Conectado em $(hostname) como $(whoami)"; docker --version && docker compose version' || {
+            echo "::error::Falha no SSH ou Docker ausente. Confira se a chave pública está em ~/.ssh/authorized_keys do usuário $VPS_USER na VPS e se o Docker com o plugin compose está instalado."
+            exit 1
+          }
+
+      - name: Enviar arquivos
+        env:
+          GTOKEN: ${{ secrets.GTOKEN }}
+        run: |
+          umask 077
+          cat > deploy.env <<ENV
+          IMAGE=${IMAGE}:${GITHUB_SHA}
+          APP_PORT=${APP_PORT}
+          GTOKEN=${GTOKEN}
+          CACHE_TTL_MINUTES=60
+          MAX_COMMITS=400
+          ENV
+          ssh vps "mkdir -p '$DEPLOY_DIR'"
+          scp docker-compose.hostinger.yml projects.json vps:"$DEPLOY_DIR/"
+          scp deploy.env vps:"$DEPLOY_DIR/.env"
+          ssh vps "chmod 600 '$DEPLOY_DIR/.env'"
+          rm -f deploy.env
 
       - name: Atualizar o container
-        uses: appleboy/ssh-action@v1.2.0
         env:
-          IMAGE_TAG: ${{ env.IMAGE }}:${{ github.sha }}
-          GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APP_GTOKEN: ${{ secrets.GTOKEN }}
-          APP_PORT: ${{ vars.APP_PORT || '8080' }}
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ vars.VPS_PORT || 22 }}
-          envs: DEPLOY_DIR,IMAGE_TAG,GHCR_USER,GHCR_TOKEN,APP_GTOKEN,APP_PORT
-          script_stop: true
-          script: |
-            cd "$DEPLOY_DIR"
-            umask 077
-            cat > .env <<EOF
-            IMAGE=${IMAGE_TAG}
-            APP_PORT=${APP_PORT}
-            GTOKEN=${APP_GTOKEN}
-            CACHE_TTL_MINUTES=60
-            MAX_COMMITS=400
-            EOF
-            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        run: |
+          echo "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+          ssh vps "set -e
+            cd '$DEPLOY_DIR'
             docker compose -f docker-compose.hostinger.yml pull
             docker compose -f docker-compose.hostinger.yml up -d --remove-orphans
             docker logout ghcr.io
             docker image prune -f
-            sleep 8
-            docker compose -f docker-compose.hostinger.yml ps
-            docker inspect --format '{{.State.Health.Status}}' historico-projetos || true
+            for i in \$(seq 1 20); do
+              s=\$(docker inspect --format '{{.State.Health.Status}}' historico-projetos 2>/dev/null || echo none)
+              echo \"saúde: \$s\"
+              [ \"\$s\" = healthy ] && exit 0
+              [ \"\$s\" = unhealthy ] && break
+              sleep 3
+            done
+            docker compose -f docker-compose.hostinger.yml logs --tail 50
+            exit 1"
