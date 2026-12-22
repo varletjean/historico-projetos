@@ -139,6 +139,7 @@ jobs:
           echo "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
           ssh vps "set -e
             cd '$DEPLOY_DIR'
+            docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
             docker compose -f docker-compose.hostinger.yml pull
             docker compose -f docker-compose.hostinger.yml up -d --remove-orphans
             docker logout ghcr.io

@@ -15,8 +15,12 @@ services:
     image: ${IMAGE:-ghcr.io/varletjean/historico-projetos:latest}
     container_name: historico-projetos
     ports:
-      # porta pública da VPS -> porta interna da API
-      - "${APP_PORT:-8080}:3001"
+      # só localhost: o acesso público passa pelo Caddy (https://jeanvarlet.pro)
+      - "127.0.0.1:${APP_PORT:-8080}:3001"
+    networks:
+      - default
+      # rede compartilhada com o Caddy (crie uma vez na VPS: docker network create proxy)
+      - proxy
     environment:
       NODE_ENV: production
       GTOKEN: ${GTOKEN:-}
@@ -35,3 +39,7 @@ services:
 
 volumes:
   cache:
+
+networks:
+  proxy:
+    external: true
