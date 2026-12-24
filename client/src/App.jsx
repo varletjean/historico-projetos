@@ -7,6 +7,8 @@ import City from './tabs/City.jsx';
 import Arcade from './tabs/Arcade.jsx';
 import ProjectModal from './components/ProjectModal.jsx';
 import CommitModal from './components/CommitModal.jsx';
+import Dossier from './components/Dossier.jsx';
+import AgentChat from './components/AgentChat.jsx';
 
 const TABS = [
   { key: 'timeline', label: 'Timeline', icon: '🕒' },
@@ -22,6 +24,7 @@ export default function App() {
   const [tab, setTab] = useState(() => (TABS.some((t) => `#${t.key}` === location.hash) ? location.hash.slice(1) : 'timeline'));
   const [projectModal, setProjectModal] = useState(null); // { project, initialTab }
   const [commitModal, setCommitModal] = useState(null); // { project, index }
+  const [dossier, setDossier] = useState(null); // { project, fromReception }
 
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
@@ -53,6 +56,10 @@ export default function App() {
   }, [projects]);
 
   const openProject = (project, initialTab = 'overview') => setProjectModal({ project, initialTab });
+  const openDossier = (project, fromReception = false) => setDossier({ project, fromReception });
+  const [chat, setChat] = useState(null); // projeto da conversa com o agente da recepção
+  const closeChat = useCallback(() => setChat(null), []);
+  const closeDossier = useCallback(() => setDossier(null), []);
   const openCommit = (project, index) => setCommitModal({ project, index });
 
   return (
@@ -110,7 +117,13 @@ export default function App() {
               <City projects={projects} types={data.types} onFloorClick={openCommit} onFacadeClick={(p) => openProject(p)} />
             )}
             {tab === 'arcade' && (
-              <Arcade projects={projects} paused={!!commitModal || !!projectModal} onCommit={openCommit} />
+              <Arcade
+                projects={projects}
+                paused={!!commitModal || !!projectModal || !!dossier || !!chat}
+                onCommit={openCommit}
+                onEnter={openDossier}
+                onReception={(p) => (data.agent ? setChat(p) : openDossier(p, true))}
+              />
             )}
           </>
         )}
@@ -124,6 +137,17 @@ export default function App() {
           onClose={() => setProjectModal(null)}
         />
       )}
+      {chat && (
+        <AgentChat
+          project={chat}
+          onClose={closeChat}
+          onDossier={() => {
+            setChat(null);
+            setDossier({ project: chat, inside: true });
+          }}
+        />
+      )}
+      {dossier && <Dossier {...dossier} onClose={closeDossier} />}
       {commitModal && (
         <CommitModal
           project={commitModal.project}

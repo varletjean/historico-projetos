@@ -9,6 +9,9 @@ export class HttpError extends Error {
   }
 }
 
+const NOT_FOUND_MS = 10 * 60_000;
+const notFound = new Map(); // caminho → { until, error }: não gasta o limite repetindo buscas que dão 404
+
 let lastRateLimit = null;
 export const getRateLimit = () => lastRateLimit;
 
@@ -29,6 +32,8 @@ function headers(accept = 'application/vnd.github+json') {
 export async function gh(path, { ttl = 3600_000 } = {}) {
   const cached = await cacheGet(path, ttl);
   if (cached !== undefined) return cached;
+  const missing = notFound.get(path);
+  if (missing && ttl > 0 && Date.now() < missing.until) throw missing.error;
 
   let res;
   try {
@@ -54,18 +59,28 @@ export async function gh(path, { ttl = 3600_000 } = {}) {
     let msg = `GitHub respondeu ${res.status} para ${path}`;
     if ((res.status === 403 || res.status === 429) && remaining === '0') {
       const reset = new Date(Number(res.headers.get('x-ratelimit-reset')) * 1000);
-      msg = `Limite de requisições do GitHub atingido (renova às ${reset.toLocaleTimeString('pt-BR')}). Configure GTOKEN no .env.`;
+      msg = `Limite de requisições do GitHub atingido (renova às ${reset.toLocaleTimeString('pt-BR', { timeZone: process.env.TZ || 'America/Sao_Paulo' })}). Configure GTOKEN no .env.`;
     } else if (res.status === 404) {
       msg = `Repositório ou recurso não encontrado: ${path} (é privado? configure GTOKEN)`;
     } else if (res.status === 409) {
       msg = `Repositório vazio: ${path}`;
     }
-    throw new HttpError(msg, res.status);
+    const error = new HttpError(msg, res.status);
+    if (res.status === 404) notFound.set(path, { until: Date.now() + NOT_FOUND_MS, error });
+    throw error;
   }
 
+  notFound.delete(path);
   const data = await res.json();
   await cacheSet(path, data);
   return data;
+}
+
+/** Baixa o código do repositório em um único pacote (.tar.gz): uma requisição, em vez de uma por arquivo. */
+export async function ghTarball(repo, ref) {
+  const res = await fetch(`${API}/repos/${repo}/tarball/${encodeURIComponent(ref)}`, { headers: headers(), signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new HttpError(`Não foi possível baixar o código de ${repo} (${res.status})`, res.status);
+  return Buffer.from(await res.arrayBuffer());
 }
 
 /** Baixa o conteúdo bruto de um arquivo (usado como proxy de imagens de repositórios privados). */

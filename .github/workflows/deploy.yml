@@ -5,6 +5,8 @@
 #   VPS_USER         usuário SSH (ex.: root)
 #   VPS_SSH_KEY      chave privada SSH (a pública vai em ~/.ssh/authorized_keys da VPS)
 #   GTOKEN           (opcional) token do GitHub usado pelo app para ler os repositórios
+#   BASE_URL_AI_API  (opcional) endereço da API de IA, terminando em /v1
+#   TOKEN_AI_API     (opcional) token da API de IA; sem ele, a capivara da recepção só mostra o dossiê
 # Variables opcionais (mesma tela, aba "Variables"):
 #   VPS_PORT (padrão 22) · DEPLOY_DIR (padrão /opt/historico-projetos) · APP_PORT (padrão 8080)
 
@@ -117,19 +119,27 @@ jobs:
       - name: Enviar arquivos
         env:
           GTOKEN: ${{ secrets.GTOKEN }}
+          BASE_URL_AI_API: ${{ secrets.BASE_URL_AI_API }}
+          TOKEN_AI_API: ${{ secrets.TOKEN_AI_API }}
         run: |
           umask 077
           cat > deploy.env <<ENV
           IMAGE=${IMAGE}:${GITHUB_SHA}
           APP_PORT=${APP_PORT}
           GTOKEN=${GTOKEN}
+          BASE_URL_AI_API=${BASE_URL_AI_API}
+          TOKEN_AI_API=${TOKEN_AI_API}
           CACHE_TTL_MINUTES=60
           MAX_COMMITS=400
           ENV
           ssh vps "mkdir -p '$DEPLOY_DIR'"
           scp docker-compose.hostinger.yml projects.json vps:"$DEPLOY_DIR/"
           scp deploy.env vps:"$DEPLOY_DIR/.env"
-          ssh vps "chmod 600 '$DEPLOY_DIR/.env'"
+          # a senha do banco é criada uma única vez na VPS e reaproveitada: trocá-la quebraria o volume do MySQL já existente
+          ssh vps "set -e; umask 077; cd '$DEPLOY_DIR'
+            [ -s .db_password ] || openssl rand -hex 24 > .db_password
+            echo \"DB_PASSWORD=\$(cat .db_password)\" >> .env
+            chmod 600 .env .db_password"
           rm -f deploy.env
 
       - name: Atualizar o container

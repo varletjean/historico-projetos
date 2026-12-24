@@ -8,6 +8,9 @@
     { "repo": "varletjean/historico-projetos", "title": "Histórico de Projetos" },
     { "repo": "varletjean/Aditivo-OCB", "title": "Aditivo OCB" },
     { "repo": "varletjean/contAgua", "title": "Cont Água" },
-    { "repo": "varletjean/wdRelatoriosGerenciais", "title": "Relatórios Gerenciais" }
+    { "repo": "varletjean/wdRelatoriosGerenciais", "title": "Relatórios Gerenciais" },
+    { "repo": "varletjean/fluig-conversao-sistema-legado-imoveis", "title": "Painel de Ocorrências (Imóveis)" },
+    { "repo": "varletjean/Gestao-de-Viagem", "title": "Gestão de Viagem" },
+    { "repo": "varletjean/jose-financas-pessoais", "title": "Finanças Pessoais" }
   ]
 }

@@ -2,6 +2,22 @@
 import crypto from 'node:crypto';
 import { parseCommit, explainCommitDetail } from './explain.js';
 import { buildPayload } from './projects.js';
+import { detectProduct, techFromFiles } from './insights.js';
+
+// tópicos dos projetos fictícios → tecnologia ou integração
+const TOPIC_TECH = { react: 'React', 'react-native': 'React Native', expo: 'Expo', vue: 'Vue', express: 'Express', fastapi: 'FastAPI', threejs: 'three.js' };
+const TOPIC_INTEGRATION = {
+  stripe: ['Stripe', 'Serviço externo'], postgres: ['PostgreSQL', 'Banco de dados'], mqtt: ['MQTT', 'Mensageria'],
+  websocket: ['WebSocket', 'Mensageria'], 'socket.io': ['Socket.IO', 'Mensageria'],
+};
+function demoInsights(def) {
+  const tech = def.topics.map((t) => TOPIC_TECH[t]).filter(Boolean);
+  return {
+    product: detectProduct(def.files, tech, def.language),
+    tech: [...tech, ...techFromFiles(def.files)],
+    integrations: def.topics.filter((t) => TOPIC_INTEGRATION[t]).map((t) => ({ name: TOPIC_INTEGRATION[t][0], kind: TOPIC_INTEGRATION[t][1], files: 1 })),
+  };
+}
 
 function rng(seedStr) {
   let s = crypto.createHash('md5').update(seedStr).digest().readUInt32LE(0) || 1;
@@ -163,6 +179,7 @@ function generate(def, idx) {
     ],
     hasReadme: true,
     rawBase: '',
+    ...demoInsights(def),
     commits,
     _def: def,
   });

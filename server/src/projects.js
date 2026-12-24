@@ -1,14 +1,19 @@
 import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gh, getRateLimit, HttpError } from './github.js';
 import { parseCommit, explainCommitDetail, TYPE_INFO } from './explain.js';
+import { analyzeRepo } from './insights.js';
+import * as db from './db.js';
+import { agentEnabled } from './agent.js';
 import * as demo from './demo.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CONFIG_FILE = process.env.PROJECTS_FILE || path.join(ROOT, 'projects.json');
 const TTL = (Number(process.env.CACHE_TTL_MINUTES) || 60) * 60_000;
 const MAX_COMMITS = Number(process.env.MAX_COMMITS) || 400;
+const DATA_VERSION = 1; // aumente ao mudar o formato dos dados guardados no banco
 
 export const STAGES = [
   { key: 'inicio', label: 'Início' },
@@ -83,12 +88,14 @@ async function fetchCommits(repo, branch, ttl) {
   return all;
 }
 
+/** Devolve null só quando o repositório não tem README; outras falhas são repassadas. */
 async function fetchReadme(repo, ttl) {
   try {
     const r = await gh(`/repos/${repo}/readme`, { ttl });
     return { markdown: Buffer.from(r.content || '', r.encoding || 'base64').toString('utf8'), path: r.path };
-  } catch {
-    return null;
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
   }
 }
 
@@ -236,19 +243,27 @@ async function buildProject(entry, ttl) {
   const full = entry.repo;
   const repo = await gh(`/repos/${full}`, { ttl });
   const branch = entry.branch || repo.default_branch;
+  // falha temporária (limite da API, rede): o projeto é exibido, mas não pode substituir o que já está no banco
+  let partial = false;
+  const optional = (promise, fallback) =>
+    promise.catch((e) => {
+      if (e.status !== 404 && e.status !== 409) partial = true;
+      return fallback;
+    });
   const [rawCommits, tree, languages, readme] = await Promise.all([
     fetchCommits(full, branch, ttl),
-    gh(`/repos/${full}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { ttl }).catch(() => null),
-    gh(`/repos/${full}/languages`, { ttl }).catch(() => ({})),
-    fetchReadme(full, ttl),
+    optional(gh(`/repos/${full}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { ttl }), null),
+    optional(gh(`/repos/${full}/languages`, { ttl }), {}),
+    optional(fetchReadme(full, ttl), null),
   ]);
 
   const commits = rawCommits.map(parseCommit).filter((c) => c.date).sort((a, b) => new Date(a.date) - new Date(b.date));
   const files = (tree?.tree || []).filter((t) => t.type === 'blob').map((t) => t.path);
   const homepage = entry.homepage || repo.homepage || null;
   const { stage, stages } = detectStage({ repo, files, commits, homepage, entry });
+  const insights = await analyzeRepo({ repo: full, branch, headSha: rawCommits[0]?.sha, files, language: repo.language });
 
-  return buildPayload({
+  const project = buildPayload({
     id: repo.full_name,
     repo: repo.full_name,
     owner: repo.owner?.login,
@@ -271,8 +286,51 @@ async function buildProject(entry, ttl) {
     screenshots: collectScreenshots({ repo: full, branch, isPrivate: repo.private, files, readme, configured: entry.screenshots }),
     hasReadme: !!readme,
     rawBase: rawBase(full, branch, repo.private),
+    ...insights,
     commits,
   });
+  return { project, partial, readme: readme && readmePayload(readme, repo, branch) };
+}
+
+function readmePayload(readme, repo, branch) {
+  const dir = readme.path.includes('/') ? readme.path.replace(/[^/]+$/, '') : '';
+  return {
+    ...readme,
+    rawBase: rawBase(repo.full_name, branch, repo.private) + dir,
+    blobBase: `${repo.html_url}/blob/${branch}/${dir}`,
+  };
+}
+
+const syncing = new Map(); // evita sincronizar o mesmo repositório duas vezes ao mesmo tempo
+
+/** Lê o projeto do MySQL; se estiver vencido (ou em "Atualizar"), busca no GitHub e grava. */
+async function getProject(entry, refresh) {
+  const hash = crypto.createHash('sha1').update(JSON.stringify([DATA_VERSION, MAX_COMMITS, entry])).digest('hex');
+  const stored = await db.loadProject(entry.repo);
+  if (!refresh && stored?.configHash === hash && Date.now() - stored.syncedAt < TTL) return stored.project;
+
+  const key = entry.repo.toLowerCase();
+  if (!syncing.has(key)) {
+    const job = buildProject(entry, refresh ? 0 : TTL)
+      .then(async ({ project, readme, partial }) => {
+        if (partial) {
+          if (stored) throw new HttpError('o GitHub não devolveu todos os dados', 502);
+          return project;
+        }
+        project.integrations ??= stored?.project.integrations ?? null;
+        await db.saveProject(project, readme, hash);
+        return project;
+      })
+      .finally(() => syncing.delete(key));
+    syncing.set(key, job);
+  }
+  try {
+    return await syncing.get(key);
+  } catch (e) {
+    if (!stored) throw e;
+    console.warn(`[sync] ${entry.repo}: ${e.message} (usando os dados do banco)`);
+    return stored.project;
+  }
 }
 
 export function buildPayload(p) {
@@ -291,17 +349,37 @@ export function buildPayload(p) {
 
 const isDemoRepo = (repo) => repo.startsWith('demo/');
 
+/**
+ * Garante que o repositório pedido na URL é um dos exibidos no app; senão, 404 sem consultar o GitHub.
+ * O GTOKEN pode ler repositórios privados que não devem ficar acessíveis a quem visita o site.
+ */
+async function findEntry(repo) {
+  const { entries } = await resolveEntries(await loadConfig(), TTL);
+  const entry = entries.find((e) => e.repo.toLowerCase() === repo.toLowerCase());
+  if (!entry) throw new HttpError('Projeto não encontrado.', 404);
+  return entry;
+}
+export const requireListed = async (repo) => (isDemoRepo(repo) ? repo : (await findEntry(repo)).repo);
+
+/** Projeto e README de um repositório listado (contexto do agente de IA). */
+export async function getProjectWithReadme(repo) {
+  const project = isDemoRepo(repo) ? demo.getProjects().find((p) => p.repo === repo) : await getProject(await findEntry(repo), false);
+  if (!project) throw new HttpError('Projeto não encontrado.', 404);
+  const readme = project.hasReadme ? await getReadme(project.repo).catch(() => null) : null;
+  return { project, readme: readme?.markdown };
+}
+
 export async function listProjects({ refresh = false } = {}) {
   const config = await loadConfig();
   const ttl = refresh ? 0 : TTL;
   const { entries, warnings } = await resolveEntries(config, ttl);
-  const base = { stages: STAGES, types: TYPE_INFO, generatedAt: new Date().toISOString() };
+  const base = { stages: STAGES, types: TYPE_INFO, agent: agentEnabled, generatedAt: new Date().toISOString() };
 
   if (!entries.length) {
     return { ...base, mode: 'demo', warnings, projects: demo.getProjects() };
   }
 
-  const results = await Promise.allSettled(entries.map((e) => buildProject(e, ttl)));
+  const results = await Promise.allSettled(entries.map((e) => getProject(e, refresh)));
   const projects = [];
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') projects.push(r.value);
@@ -313,21 +391,22 @@ export async function listProjects({ refresh = false } = {}) {
 
 export async function getReadme(repo) {
   if (isDemoRepo(repo)) return demo.getReadme(repo);
+  const stored = await db.loadReadme(repo);
+  if (stored) return stored;
   const info = await gh(`/repos/${repo}`, { ttl: TTL });
   const readme = await fetchReadme(repo, TTL);
   if (!readme) throw new HttpError('Este repositório não possui README.', 404);
-  const dir = readme.path.includes('/') ? readme.path.replace(/[^/]+$/, '') : '';
-  return {
-    ...readme,
-    rawBase: rawBase(repo, info.default_branch, info.private) + dir,
-    blobBase: `${info.html_url}/blob/${info.default_branch}/${dir}`,
-  };
+  return readmePayload(readme, info, info.default_branch);
 }
 
 export async function getCommitDetail(repo, sha) {
   if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new HttpError('SHA inválido', 400);
   if (isDemoRepo(repo)) return demo.getCommitDetail(repo, sha);
-  const raw = await gh(`/repos/${repo}/commits/${sha}`, { ttl: Infinity });
+  let raw = await db.loadCommitDetail(repo, sha);
+  if (!raw) {
+    raw = await gh(`/repos/${repo}/commits/${sha}`, { ttl: Infinity });
+    await db.saveCommitDetail(repo, raw);
+  }
   const commit = parseCommit(raw);
   return { commit, explanation: explainCommitDetail(commit, raw.files || []) };
 }

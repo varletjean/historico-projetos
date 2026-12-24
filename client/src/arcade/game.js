@@ -6,6 +6,7 @@ const FH = 44; // altura de um andar (pixels virtuais)
 const CH = 28; // altura de um andar visto por fora (escalada do gorila)
 const WALK = 62;
 const NPC_SPEED = 40;
+const BUILDING_W = 212; // largura máxima de um andar por dentro: poucos passos da porta ao elevador
 
 // Personagens jogáveis
 export const CHARACTERS = ['taxi', 'kong', 'horse', 'pogo'];
@@ -18,7 +19,6 @@ const PAL = {
   player: { hair: '#3b2a20', skin: '#f2c29b', shirt: '#14b8a6', shade: '#0f766e', legs: '#334155', shoes: '#111827', acc: '#fb923c' },
   secretaria: { hair: '#7c2d12', skin: '#e8b48f', shirt: '#a855f7', shade: '#7e22ce', legs: '#1e293b', shoes: '#be123c', acc: '#111827' },
   estagiario: { hair: '#111827', skin: '#c68a5e', shirt: '#22c55e', shade: '#15803d', legs: '#475569', shoes: '#f8fafc', acc: '#ef4444' },
-  recepcao: { hair: '#facc15', skin: '#f5d0b0', shirt: '#0ea5e9', shade: '#0369a1', legs: '#1e293b', shoes: '#111827', acc: '#111827' },
 };
 const BUILD_COLORS = ['#3b3f6b', '#46395f', '#2f4a5c', '#4a3a4f', '#33465e', '#3d3557'];
 const ACCENTS = ['#f97316', '#22d3ee', '#a3e635', '#f472b6', '#facc15', '#818cf8'];
@@ -56,6 +56,7 @@ export function createArcade(container, projects, cb = {}) {
   let scale = 1;
   let sky = null;
   let texts = [];
+  let offX = 0; // deslocamento horizontal do que está sendo desenhado (prédio centralizado na tela)
   let paused = false;
   let resumeAt = 0; // ignora teclas logo após fechar um modal (ex.: o Esc que fechou o modal)
   let time = 0;
@@ -65,7 +66,7 @@ export function createArcade(container, projects, cb = {}) {
     g.fillStyle = c;
     g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   };
-  const T = (str, x, y, o = {}) => texts.push({ str: String(str), x, y, size: 5, color: '#fff', align: 'left', ...o });
+  const T = (str, x, y, o = {}) => texts.push({ str: String(str), x: x + offX, y, size: 5, color: '#fff', align: 'left', ...o });
   const charW = (size) => size * 0.62;
 
   function flushTexts() {
@@ -96,7 +97,7 @@ export function createArcade(container, projects, cb = {}) {
   function balloon(x, y, str, size = 5) {
     const w = Math.ceil(str.length * charW(size) + 8);
     const h = size + 6;
-    const bx = Math.round(clamp(x - w / 2, 2, W - w - 2));
+    const bx = Math.round(clamp(x - w / 2, 2 - offX, W - w - 2 - offX));
     const by = Math.round(y - h - 4);
     R(bx - 1, by, w + 2, h, '#111827');
     R(bx, by - 1, w, h + 2, '#111827');
@@ -158,10 +159,43 @@ export function createArcade(container, projects, cb = {}) {
       R(-3, -22 + bob, 6, 2, c.acc);
       R(3, -21 + bob, 3, 1, c.acc);
       R(-1, -12 + bob, 2, 2, '#facc15');
-    } else if (kind === 'recepcao') {
-      R(-1, -19 + bob, 1, 3, '#111827');
-      R(0, -16 + bob, 2, 1, '#111827');
     }
+    g.restore();
+  }
+
+  /** Agente de IA da recepção: capivara de fone, com uma tangerina na cabeça, atrás do balcão. */
+  function drawAgent(x, y) {
+    const breath = Math.round(Math.sin(time * 1.6) * 0.6);
+    const blink = time % 3.8 < 0.18;
+    const chew = Math.sin(time * 5) > 0.3 ? 1 : 0;
+    const FUR = '#a8744a';
+    const DARK = '#80532f';
+    g.save();
+    g.translate(Math.round(x) + 2, Math.round(y));
+    g.globalAlpha = 0.16 + Math.sin(time * 3) * 0.05;
+    R(-15, -29, 26, 28, '#22d3ee');
+    g.globalAlpha = 1;
+    R(-8, -15, 19, 14, DARK); // corpo
+    R(-8, -15, 17, 3, FUR);
+    g.translate(0, breath);
+    R(3, -26, 3, 3, DARK); // orelha
+    R(4, -25, 1, 1, '#4a2c17');
+    R(-11, -24, 17, 12, FUR); // cabeça
+    R(-10, -24, 15, 1, '#c08a5c');
+    R(-14, -21, 5, 9, FUR); // focinho quadrado
+    R(-14, -21, 5, 1, '#c08a5c');
+    R(-15, -20, 2, 3, '#3b2416');
+    R(-14, -14 + chew, 6, 1, '#5b3a22'); // boca mastigando
+    R(-7, -20, 3, 1, '#2b1a10'); // olhar tranquilo
+    if (!blink) R(-7, -19, 2, 1, '#2b1a10');
+    R(-1, -25, 2, 5, '#0e7490'); // fone com microfone
+    R(-2, -20, 5, 5, '#22d3ee');
+    R(-1, -19, 3, 3, '#0c1a33');
+    R(-6, -16, 4, 1, '#67e8f9');
+    R(-8, -17, 2, 2, '#f472b6');
+    R(-8, -28, 5, 4, '#fb923c'); // tangerina
+    R(-7, -28, 2, 1, '#fdba74');
+    R(-5, -29, 2, 1, '#22c55e');
     g.restore();
   }
 
@@ -363,6 +397,7 @@ export function createArcade(container, projects, cb = {}) {
   let scene = 'street'; // 'street' | 'inside' | 'climb'
   let inside = null;
   let climb = null;
+  let briefing = null; // projeto cujo dossiê ainda precisa ser exibido (abre quando a tela clareia)
   let character = CHARACTERS.includes(cb.character) ? cb.character : 'taxi';
 
   // ---------------------------------------------------------- som
@@ -455,7 +490,7 @@ export function createArcade(container, projects, cb = {}) {
       street.hover = hitBuilding(p.x + street.camX, p.y);
       canvas.style.cursor = street.hover >= 0 && !street.seq ? 'pointer' : drag?.moved > 3 ? 'grabbing' : 'default';
     } else if (scene === 'inside') {
-      canvas.style.cursor = hitMinimap(p.x, p.y) != null ? 'pointer' : 'default';
+      canvas.style.cursor = hitMinimap(p.x, p.y) != null || hitReception(p.x, p.y) ? 'pointer' : 'default';
     } else if (scene === 'climb' && climb) {
       const k = hitMinimap(p.x, p.y) ?? hitFacade(p.x, p.y);
       climb.hover = k ?? -1;
@@ -471,6 +506,7 @@ export function createArcade(container, projects, cb = {}) {
       } else if (scene === 'inside') {
         const k = hitMinimap(p.x, p.y);
         if (k != null) travelTo(k);
+        else if (hitReception(p.x, p.y)) talkToAgent();
       } else if (scene === 'climb') {
         const k = hitMinimap(p.x, p.y) ?? hitFacade(p.x, p.y);
         if (k != null) selectFloor(k);
@@ -745,9 +781,9 @@ export function createArcade(container, projects, cb = {}) {
       camY: 0,
       npcs: new Map(),
       pendingEnter: false,
-      welcome: 3,
+      welcome: 5,
     };
-    say('← → anda · ↑ ↓ na porta do elevador · Espaço abre o commit', 4);
+    briefing = b.p;
   }
 
   function exitBuilding() {
@@ -769,12 +805,20 @@ export function createArcade(container, projects, cb = {}) {
     };
   }
 
-  const shaftC = () => Math.round(W / 2);
+  const screenW = () => W;
+  // chão do térreo acima da ajuda (computador) ou dos botões de toque (celular), para a recepção não ficar coberta
+  const insideBase = () => Math.round((container.clientWidth < 760 ? 130 : 66) / scale);
+  const insideW = () => Math.min(W, BUILDING_W);
+  const insideX = () => Math.round((W - insideW()) / 2);
+  const shaftC = () => Math.round(insideW() / 2);
+  const receptionX = () => Math.round(insideW() * 0.79);
+  const atReception = () => !inside.P.inElev && inside.P.floor === 0 && Math.abs(inside.P.x - receptionX()) < 26;
   const elevFloor = () => Math.round(inside.E.y / FH);
 
   function getNpcs(k) {
     let list = inside.npcs.get(k);
     if (list) return list;
+    const W = insideW();
     const seed = inside.b.seed;
     const r = hash(seed, k);
     const count = 1 + (r > 0.5 ? 1 : 0) + (r > 0.88 ? 1 : 0);
@@ -817,6 +861,18 @@ export function createArcade(container, projects, cb = {}) {
     inside.read.add(k);
     play('open');
     cb.onCommit?.(inside.p, k - 1);
+  }
+
+  function talkToAgent() {
+    play('open');
+    cb.onReception?.(inside.p);
+  }
+
+  /** O clique caiu no balcão da recepção? */
+  function hitReception(x, y) {
+    if (!inside || inside.P.floor !== 0 || inside.P.inElev) return false;
+    const ground = H - insideBase() + inside.camY;
+    return Math.abs(x - insideX() - receptionX()) < 24 && y > ground - 38 && y < ground;
   }
 
   function enterElev() {
@@ -877,6 +933,7 @@ export function createArcade(container, projects, cb = {}) {
 
   function updateInside(dt) {
     const { P, E } = inside;
+    const W = insideW();
     const sc = shaftC();
     const maxY = inside.n * FH;
     const dirIn = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
@@ -922,7 +979,10 @@ export function createArcade(container, projects, cb = {}) {
       }
       if (!near) inside.pendingEnter = false;
       if (inside.pendingEnter && E.mode === 'idle' && elevFloor() === P.floor && E.doors > 0.85) enterElev();
-      if (just.has('action') && P.floor > 0) openCommit(P.floor);
+      if (just.has('action')) {
+        if (P.floor > 0) openCommit(P.floor);
+        else if (atReception()) talkToAgent();
+      }
       P.wy = P.floor * FH;
     } else {
       P.x = sc;
@@ -1038,7 +1098,8 @@ export function createArcade(container, projects, cb = {}) {
 
     // câmera
     const top = (inside.n + 1) * FH + 40;
-    const target = clamp(P.wy - (H - 14) * 0.3, 0, Math.max(0, top - (H - 14)));
+    const view = H - insideBase();
+    const target = clamp(P.wy - view * 0.3, 0, Math.max(0, top - view));
     inside.camY += (target - inside.camY) * Math.min(1, dt * 7);
     if (inside.welcome > 0) inside.welcome -= dt;
     if (inside.bumpFx) inside.bumpFx.t -= dt;
@@ -1046,11 +1107,31 @@ export function createArcade(container, projects, cb = {}) {
 
   function drawInside() {
     const { P, E, n, p, b } = inside;
+    const SW = screenW();
+    const W = insideW();
+    const ox = insideX();
+    const labelW = SW - ox - W - 26; // espaço à direita do prédio para os textos dos andares
+    const outside = labelW > 60;
     const sc = shaftC();
-    const sy = (wy) => Math.round(H - 14 - (wy - inside.camY));
-    g.fillStyle = '#0b1026';
-    g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 40; i++) R(Math.floor(hash(i, 1) * W), Math.floor(hash(i, 2) * H), 1, 1, '#475569');
+    const sy = (wy) => Math.round(H - insideBase() - (wy - inside.camY));
+    // céu e rua em volta do prédio
+    g.fillStyle = sky;
+    g.fillRect(0, 0, SW, H);
+    for (let i = 0; i < 70; i++) {
+      const y = Math.floor((hash(i, 9) * H * 1.2 + inside.camY * 0.1) % (H * 1.2));
+      if (hash(i, Math.floor(time * 1.5 + i)) > 0.15) R(Math.floor(hash(i, 7) * SW), y, 1, 1, hash(i, 3) > 0.8 ? '#fde68a' : '#c7d2fe');
+    }
+    const farY = H - insideBase() + inside.camY * 0.5;
+    if (farY - 100 < H) {
+      for (let i = 0; i * 34 < SW; i++) R(i * 34, farY - 26 - hash(i, 22) * 70, 22 + hash(i, 21) * 16, 120, '#2a1740');
+    }
+    if (sy(0) < H) {
+      R(0, sy(0), SW, 4, '#57534e');
+      R(0, sy(0) + 4, SW, H, '#1c1917');
+    }
+    g.save();
+    g.translate(ox, 0);
+    offX = ox;
 
     const kmin = Math.max(0, Math.floor(inside.camY / FH) - 1);
     const kmax = Math.min(n, Math.ceil((inside.camY + H) / FH) + 1);
@@ -1083,13 +1164,9 @@ export function createArcade(container, projects, cb = {}) {
         R(9, yb - 27, 12, 27, '#065f46');
         R(9, yb - 33, 12, 4, '#22c55e');
         T('SAÍDA', 15, yb - 32.6, { size: 3, align: 'center', color: '#052e16', shadow: false });
-        const rx = Math.round(W * 0.78);
-        drawPerson(rx + 4, yb, 'recepcao', { dir: -1, seed: 3 });
-        R(rx - 14, yb - 12, 26, 12, '#7c4a2d');
-        R(rx - 14, yb - 12, 26, 2, '#a16207');
-        R(sc - 70 < 30 ? 30 : sc - 70, top + 4, 1, 1, 'transparent');
-        T(p.name, (sc + 26 + W - 24) / 2, top + 5, { size: 5.5, align: 'center', color: '#fde68a', maxW: W - sc - 60 });
-        T(`${fmt(p.start)} → ${fmt(p.end)} · ${n} andares`, (sc + 26 + W - 24) / 2, top + 12, { size: 3.6, align: 'center', color: '#e2e8f0', maxW: W - sc - 60, bold: false });
+        T(p.name, 26, top + 4, { size: 5, color: '#fde68a', maxW: sc - 42 });
+        T(`${fmt(p.start)} → ${fmt(p.end)}`, 26, top + 10.5, { size: 3.4, color: '#e2e8f0', maxW: sc - 42, bold: false });
+        drawReception(yb, top, sc);
       } else {
         // móveis e quem trabalha no andar
         const list = getNpcs(k);
@@ -1127,8 +1204,12 @@ export function createArcade(container, projects, cb = {}) {
         R(sc + 15, top + 4, 15, 9, read ? '#14532d' : '#0b0d17');
         R(sc + 15, top + 4, 15, 1, commit.typeColor);
         T(String(k), sc + 22.5, top + 5.6, { size: 4.6, align: 'center', color: read ? '#86efac' : '#fde68a' });
-        T(`#${k} · ${commit.typeLabel} · ${fmt(commit.date)}${read ? ' ✔' : ''}`, 24, top + 4, { size: 3.7, color: commit.typeColor, maxW: sc - 40 });
-        T(commit.title, 24, top + 9.5, { size: 3.9, color: '#f1f5f9', maxW: sc - 40, bold: false });
+        const tx = outside ? W + 8 : 24;
+        const tw = outside ? labelW : sc - 40;
+        const ty = outside ? top + 12 : top + 4;
+        if (outside) R(W, ty + 4, 6, 1, commit.typeColor);
+        T(`#${k} · ${commit.typeLabel} · ${fmt(commit.date)}${read ? ' ✔' : ''}`, tx, ty, { size: 3.7, color: commit.typeColor, maxW: tw });
+        T(commit.title, tx, ty + 5.5, { size: 4, color: k === P.floor ? '#fde68a' : '#f1f5f9', maxW: tw, bold: false });
       }
       // laje com a cor do tipo do commit
       R(0, yb, W, 4, '#141826');
@@ -1211,9 +1292,59 @@ export function createArcade(container, projects, cb = {}) {
       const fx = inside.bumpFx;
       T('POF!', fx.x, sy(fx.wy) - 22 - (0.7 - fx.t) * 10, { size: 6, align: 'center', color: '#fb923c' });
     }
-    if (inside.welcome > 0 && !P.inElev && P.floor === 0) balloon(Math.round(W * 0.78) + 4, sy(0) - 22, `Bem-vindo! São ${n} andares.`, 4);
+    if (!P.inElev && P.floor === 0) {
+      if (atReception()) balloon(receptionX(), sy(0) - 34, 'Espaço: falar comigo', 4);
+      else if (inside.welcome > 0) balloon(receptionX(), sy(0) - 34, `Bem-vindo! São ${n} andares.`, 4);
+    }
+    // letreiro do lado de fora, apontando para o agente
+    if (outside && sy(0) > 0) {
+      const y = sy(0) - 35;
+      const push = Math.round(Math.abs(Math.sin(time * 3)) * 3);
+      const bw = Math.min(labelW, 104);
+      R(W + 13, y, bw, 25, '#22d3ee');
+      R(W + 14, y + 1, bw - 2, 23, '#0b1020');
+      for (let i = 0; i < 5; i++) R(W + 12 - i - push, y + 8 + i, 1, 9 - i * 2, '#fde68a');
+      T('AGENTE DE IA', W + 18, y + 4, { size: 4.8, color: '#67e8f9', maxW: bw - 8 });
+      T('Mais informações', W + 18, y + 11, { size: 4, color: '#f1f5f9', bold: false, maxW: bw - 8 });
+      T('sobre o projeto', W + 18, y + 16.5, { size: 4, color: '#f1f5f9', bold: false, maxW: bw - 8 });
+    }
+    offX = 0;
+    g.restore();
 
     drawMinimap(n, p.commits, inside.read, E.y / FH, P.floor, PAL.player.shirt);
+  }
+
+  /** Recepção do térreo: balcão iluminado, letreiro, agente de IA e setas no piso levando até ele. */
+  function drawReception(yb, top, sc) {
+    const rx = receptionX();
+    // setas correndo no rodapé, da entrada até o balcão
+    const arrow = (x, y, color) => {
+      R(x, y - 2, 1, 5, color);
+      R(x + 1, y - 1, 1, 3, color);
+      R(x + 2, y, 1, 1, color);
+    };
+    let i = 0;
+    for (let x = 28; x < rx - 24; x += 9, i++) {
+      if (Math.abs(x - sc) < 18) continue;
+      arrow(x, yb - 4, (Math.floor(time * 8) - i) % 6 === 0 ? '#fde68a' : '#22788c');
+    }
+    T('Dúvidas? Fale com a IA', 26, top + 15.5, { size: 3.4, color: '#67e8f9', maxW: sc - 42 });
+    // painel de luz atrás do agente
+    g.globalAlpha = 0.12 + Math.sin(time * 2) * 0.03;
+    for (let r = 0; r < 3; r++) R(rx - 24 + r * 4, top + 2 + r * 3, 48 - r * 8, yb - top - 2 - r * 3, '#22d3ee');
+    g.globalAlpha = 1;
+    drawAgent(rx, yb - 3);
+    // balcão
+    R(rx - 19, yb - 11, 38, 11, '#0e7490');
+    R(rx - 20, yb - 12, 40, 2, '#67e8f9');
+    R(rx - 19, yb - 2, 38, 1, '#22d3ee');
+    T('RECEPÇÃO · IA', rx, yb - 8.4, { size: 3.8, align: 'center', color: '#ecfeff', maxW: 36 });
+    // seta quicando sobre o agente
+    const by = top + 1 + Math.round(Math.abs(Math.sin(time * 4)) * 2);
+    if (!atReception() && inside.welcome <= 0) {
+      R(rx - 1, by, 3, 2, '#fde68a');
+      for (let j = 0; j < 3; j++) R(rx - 2 + j, by + 2 + j, 5 - j * 2, 1, '#fde68a');
+    }
   }
 
   // ---------------------------------------------------------- escalada (gorila, visto por fora)
@@ -1238,7 +1369,7 @@ export function createArcade(container, projects, cb = {}) {
       camY: 0,
       hover: -1,
     };
-    say('Clique em um andar · ↑ ↓ escala · Espaço enfia a mão na janela', 4);
+    briefing = b.p;
   }
 
   function exitClimb() {
@@ -1541,6 +1672,12 @@ export function createArcade(container, projects, cb = {}) {
     }
   }
 
+  function setPaused(v) {
+    if (paused && !v) resumeAt = performance.now() + 250;
+    paused = v;
+    if (v) for (const k in keys) keys[k] = false;
+  }
+
   // ---------------------------------------------------------- laço
   let raf = 0;
   let last = performance.now();
@@ -1560,7 +1697,19 @@ export function createArcade(container, projects, cb = {}) {
           fade.then?.();
           fade.dir = -1;
           fade.t = 1;
-        } else if (fade.dir < 0 && fade.t <= 0) fade = null;
+        } else if (fade.dir < 0 && fade.t <= 0) {
+          fade = null;
+          if (briefing) {
+            // o personagem só se move depois que a janela do dossiê for fechada (setPaused(false))
+            const p = briefing;
+            briefing = null;
+            say(scene === 'climb' ? 'Clique em um andar · ↑ ↓ escala · Espaço enfia a mão na janela' : '← → anda · ↑ ↓ na porta do elevador · Espaço abre o commit', 4);
+            if (cb.onEnter) {
+              setPaused(true);
+              cb.onEnter(p);
+            }
+          }
+        }
       }
       if (toast) {
         toast.t -= dt;
@@ -1609,11 +1758,7 @@ export function createArcade(container, projects, cb = {}) {
     },
     press,
     travelTo,
-    setPaused(v) {
-      if (paused && !v) resumeAt = performance.now() + 250;
-      paused = v;
-      if (v) for (const k in keys) keys[k] = false;
-    },
+    setPaused,
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();

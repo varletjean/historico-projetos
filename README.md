@@ -61,13 +61,33 @@ O servidor gera as explicações em português sem depender de IA:
 - os **detalhes** saem do diff: arquivos criados, removidos e renomeados, dependências adicionadas, atualizadas e removidas (package.json e requirements.txt), e funções, componentes e classes criados ou alterados;
 - a descrição que o autor escreveu no commit também aparece.
 
+## Banco de dados (MySQL)
+
+Os dados extraídos do GitHub ficam em três tabelas, criadas sozinhas na primeira execução:
+
+- `projects`: dados do projeto, produto, tecnologias e integrações;
+- `commits`: um registro por commit; os arquivos e o diff são gravados na primeira vez que o commit é aberto;
+- `readmes`: o README de cada repositório.
+
+A página lê do banco e só volta ao GitHub quando os dados passam de `CACHE_TTL_MINUTES` ou ao clicar em Atualizar. Se o GitHub falhar, valem os dados guardados. Sem `DB_HOST`, ou com o banco fora do ar, o app funciona com o cache em disco.
+
+**Integrações:** o servidor lê o código de cada repositório e conta os sistemas distintos que ele acessa: datasets e serviços do Fluig, TOTVS RM, bancos de dados, bibliotecas de serviços e endereços externos. Endereços de rede interna aparecem só como "Serviço em rede interna". As regras ficam em `server/src/insights.js`.
+
+## Agente de IA (a capivara da recepção)
+
+No térreo de cada prédio, a capivara responde perguntas sobre o projeto a partir do README, da lista de commits e das integrações. Para ativar, defina `BASE_URL_AI_API` (API no formato da OpenAI, terminando em `/v1`) e `TOKEN_AI_API` no `.env`. Em produção, crie secrets com os mesmos nomes no GitHub. Sem eles, ela mostra apenas o dossiê.
+
+- O modelo padrão é o `claude-haiku-5.5`; troque com `MODEL_AI_API`.
+- Limites: 6 perguntas por minuto e 40 por hora para cada visitante, e `AI_DAILY_LIMIT` por dia no total (padrão 400).
+- O token fica só no servidor, mas o README e os títulos dos commits são enviados ao provedor da IA.
+
 ## Docker
 
 ```bash
 docker compose up --build          # http://localhost:8080
 ```
 
-O `docker-compose.yml` monta o `projects.json` local dentro do container. Para trocar os projetos, basta editar o arquivo e clicar em Atualizar, sem rebuild. O token é lido da variável `GTOKEN` (do shell ou do `.env`).
+O Compose sobe o app e o MySQL. O `docker-compose.yml` monta o `projects.json` local dentro do container. Para trocar os projetos, basta editar o arquivo e clicar em Atualizar, sem rebuild. O token é lido da variável `GTOKEN` (do shell ou do `.env`).
 
 Sem compose:
 
@@ -78,12 +98,15 @@ docker run -p 8080:3001 -e GTOKEN=ghp_xxx -v "$PWD/projects.json:/config/project
 
 ## Produção (VPS)
 
-Cada push na `main` publica a imagem e atualiza a VPS com o `docker-compose.hostinger.yml`, que sobe o app e um **Caddy**. O Caddy atende <https://jeanvarlet.pro> nas portas 80 e 443 e cuida do certificado HTTPS.
+Cada push na `main` publica a imagem e atualiza a VPS com o `docker-compose.hostinger.yml`, que sobe o app, o MySQL e um **Caddy**. O Caddy atende <https://jeanvarlet.pro> nas portas 80 e 443 e cuida do certificado HTTPS.
 
 - O domínio fica no bloco `configs: caddyfile` do compose. O DNS precisa apontar para a VPS, com as portas 80 e 443 liberadas no firewall.
+- A senha do MySQL é criada no primeiro deploy e fica em `.db_password`, na pasta do projeto na VPS. Não apague esse arquivo nem o volume `mysql-data`. Para subir manualmente, o `.env` precisa ter `DB_PASSWORD`.
 - Só um container pode usar as portas 80 e 443. Para publicar outro projeto na mesma VPS, ligue-o à rede Docker `proxy` e acrescente um bloco ao Caddyfile, sem subir outro Caddy.
 
 ## Kubernetes (local)
+
+O manifesto não inclui o MySQL: nesse ambiente o app usa o cache em disco.
 
 Funciona no Kubernetes do Docker Desktop, no kind e no minikube:
 
@@ -107,6 +130,9 @@ A lista de repositórios fica no ConfigMap `historico-projetos-config`, dentro d
 server/src/
   index.js      rotas da API e arquivos estáticos
   projects.js   leitura do GitHub, detecção de etapa e prints
+  insights.js   produto, tecnologias e integrações a partir do código
+  db.js         tabelas e acesso ao MySQL
+  agent.js      agente de IA da recepção
   explain.js    explicação dos commits
   github.js     cliente da API do GitHub
   cache.js      cache em memória e em disco

@@ -40,7 +40,7 @@ const PAD = [
   { key: 'right', label: '▶' },
 ];
 
-export default function Arcade({ projects, paused, onCommit }) {
+export default function Arcade({ projects, paused, onCommit, onEnter, onReception }) {
   const containerRef = useRef(null);
   const gameRef = useRef(null);
   const cbRef = useRef({});
@@ -65,7 +65,7 @@ export default function Arcade({ projects, paused, onCommit }) {
   };
   const [error, setError] = useState(null);
 
-  cbRef.current = { onCommit };
+  cbRef.current = { onCommit, onEnter, onReception };
 
   useEffect(() => {
     let game;
@@ -75,6 +75,8 @@ export default function Arcade({ projects, paused, onCommit }) {
         sound: soundRef.current,
         onState: setState,
         onCommit: (p, i) => cbRef.current.onCommit(p, i),
+        onEnter: (p) => cbRef.current.onEnter(p),
+        onReception: (p) => cbRef.current.onReception(p),
       });
     } catch (e) {
       console.error(e);
@@ -204,7 +206,7 @@ export default function Arcade({ projects, paused, onCommit }) {
           <>
             <span><kbd>←</kbd><kbd>→</kbd> andar</span>
             <span><kbd>↑</kbd><kbd>↓</kbd> elevador (segure para acelerar)</span>
-            <span><kbd>Espaço</kbd> abre o commit do andar</span>
+            <span><kbd>Espaço</kbd> {state.floor === 0 ? 'fala com o agente na recepção' : 'abre o commit do andar'}</span>
             <span>Clique na barra à direita para viajar · <kbd>Esc</kbd> sai</span>
           </>
         ) : (
@@ -217,7 +219,7 @@ export default function Arcade({ projects, paused, onCommit }) {
           {PAD.map((b) => (
             <button key={b.key} className={`pad-${b.key}`} {...hold(b.key)} aria-label={b.key}>{b.label}</button>
           ))}
-          <button className="pad-action" {...hold('action')} aria-label="abrir commit">📄</button>
+          <button className="pad-action" {...hold('action')} aria-label="abrir commit ou falar com o agente">📄</button>
         </div>
       )}
     </div>

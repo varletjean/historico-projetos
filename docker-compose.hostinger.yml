@@ -4,7 +4,7 @@
 #
 # Na VPS (pasta /opt/historico-projetos, por exemplo), deixe ao lado deste arquivo:
 #   - projects.json  (lista de repositórios; o deploy do GitHub Actions copia automaticamente)
-#   - .env           (GTOKEN etc.; o deploy também gera a partir dos secrets)
+#   - .env           (GTOKEN, DB_PASSWORD etc.; o deploy também gera, com a senha do banco criada na própria VPS)
 #
 # Subir manualmente:
 #   docker compose -f docker-compose.hostinger.yml pull
@@ -26,10 +26,46 @@ services:
       GTOKEN: ${GTOKEN:-}
       CACHE_TTL_MINUTES: ${CACHE_TTL_MINUTES:-60}
       MAX_COMMITS: ${MAX_COMMITS:-400}
+      DB_HOST: mysql
+      DB_USER: historico
+      DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+      DB_NAME: historico
+      # agente de IA da recepção
+      BASE_URL_AI_API: ${BASE_URL_AI_API:-}
+      TOKEN_AI_API: ${TOKEN_AI_API:-}
+      MODEL_AI_API: ${MODEL_AI_API:-}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-400}
     volumes:
       # edite projects.json e clique em "Atualizar" no app (não precisa reiniciar)
       - ./projects.json:/config/projects.json:ro
       - cache:/data/cache
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Banco com os dados extraídos dos repositórios (projetos, commits, READMEs e diffs)
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: historico
+      MYSQL_USER: historico
+      MYSQL_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # por TCP: durante a primeira inicialização o MySQL ainda não atende na rede
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=tcp", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
     restart: unless-stopped
     logging:
       driver: json-file
@@ -75,6 +111,7 @@ configs:
 
 volumes:
   cache:
+  mysql-data:
   caddy-data:
   caddy-config:
 
