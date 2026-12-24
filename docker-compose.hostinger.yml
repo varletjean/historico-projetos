@@ -19,7 +19,7 @@ services:
       - "127.0.0.1:${APP_PORT:-8080}:3001"
     networks:
       - default
-      # rede compartilhada com o Caddy (crie uma vez na VPS: docker network create proxy)
+      # rede compartilhada com o Caddy (o deploy cria; manualmente: docker network create proxy)
       - proxy
     environment:
       NODE_ENV: production
@@ -37,8 +37,46 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Proxy HTTPS da VPS: único container com as portas públicas 80/443.
+  # Emite e renova o certificado sozinho (o DNS do domínio precisa apontar para a VPS).
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    networks:
+      - default
+      # alcança outros projetos da VPS que estejam nesta rede
+      - proxy
+    volumes:
+      # certificados: não apague este volume
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Para publicar outro projeto da VPS, ligue-o à rede "proxy" e acrescente um bloco aqui.
+configs:
+  caddyfile:
+    content: |
+      jeanvarlet.pro, www.jeanvarlet.pro {
+        encode zstd gzip
+        reverse_proxy historico-projetos:3001
+      }
+
 volumes:
   cache:
+  caddy-data:
+  caddy-config:
 
 networks:
   proxy:

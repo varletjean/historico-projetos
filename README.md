@@ -76,6 +76,13 @@ docker build -t historico-projetos .
 docker run -p 8080:3001 -e GTOKEN=ghp_xxx -v "$PWD/projects.json:/config/projects.json:ro" historico-projetos
 ```
 
+## Produção (VPS)
+
+Cada push na `main` publica a imagem e atualiza a VPS com o `docker-compose.hostinger.yml`, que sobe o app e um **Caddy**. O Caddy atende <https://jeanvarlet.pro> nas portas 80 e 443 e cuida do certificado HTTPS.
+
+- O domínio fica no bloco `configs: caddyfile` do compose. O DNS precisa apontar para a VPS, com as portas 80 e 443 liberadas no firewall.
+- Só um container pode usar as portas 80 e 443. Para publicar outro projeto na mesma VPS, ligue-o à rede Docker `proxy` e acrescente um bloco ao Caddyfile, sem subir outro Caddy.
+
 ## Kubernetes (local)
 
 Funciona no Kubernetes do Docker Desktop, no kind e no minikube:
