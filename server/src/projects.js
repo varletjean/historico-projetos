@@ -13,7 +13,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CONFIG_FILE = process.env.PROJECTS_FILE || path.join(ROOT, 'projects.json');
 const TTL = (Number(process.env.CACHE_TTL_MINUTES) || 60) * 60_000;
 const MAX_COMMITS = Number(process.env.MAX_COMMITS) || 400;
-const DATA_VERSION = 1; // aumente ao mudar o formato dos dados guardados no banco
+const DATA_VERSION = 4; // aumente ao mudar o formato dos dados guardados no banco
 
 export const STAGES = [
   { key: 'inicio', label: 'Início' },
@@ -263,11 +263,15 @@ async function buildProject(entry, ttl) {
   const { stage, stages } = detectStage({ repo, files, commits, homepage, entry });
   const insights = await analyzeRepo({ repo: full, branch, headSha: rawCommits[0]?.sha, files, language: repo.language });
 
+  // projetos Fluig são identificados já no nome, em todas as telas
+  const title = entry.title || repo.name;
+  const isFluig = insights.product.name === 'TOTVS Fluig';
+
   const project = buildPayload({
     id: repo.full_name,
     repo: repo.full_name,
     owner: repo.owner?.login,
-    name: entry.title || repo.name,
+    name: isFluig && !/^fluig\s*-/i.test(title) ? `Fluig - ${title}` : title,
     description: entry.description || repo.description || '',
     url: repo.html_url,
     homepage: homepage || (repo.has_pages ? `https://${repo.owner.login.toLowerCase()}.github.io/${repo.name}/` : null),
@@ -382,7 +386,8 @@ export async function listProjects({ refresh = false } = {}) {
   const results = await Promise.allSettled(entries.map((e) => getProject(e, refresh)));
   const projects = [];
   results.forEach((r, i) => {
-    if (r.status === 'fulfilled') projects.push(r.value);
+    // as etapas dos fluxos só interessam ao agente de IA, no servidor
+    if (r.status === 'fulfilled') projects.push({ ...r.value, flows: (r.value.flows || []).map(({ steps, ...f }) => f) });
     else warnings.push(`${entries[i].repo}: ${r.reason.message}`);
   });
   projects.sort((a, b) => new Date(a.start) - new Date(b.start));

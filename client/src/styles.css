@@ -469,5 +469,24 @@ input[type='range'] { accent-color: var(--accent); width: 140px; }
 .agent-form { display: flex; gap: 10px; padding: 14px 24px 10px; border-top: 1px solid var(--border); }
 .agent-form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; }
 .agent-form input:focus { outline: 2px solid #22d3ee; outline-offset: 1px; }
+.agent-links { display: flex; gap: 8px; flex: none; }
 .agent-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 24px 14px; font-size: 12px; color: var(--muted); }
 @media (max-width: 760px) { .modal.agent { height: 100%; } }
+
+/* ---------- fluxo BPMN na conversa */
+.agent-msg.with-flow { width: 100%; max-width: 100%; }
+.flow-figure { margin: 10px 0 0; }
+.flow-figure:first-child { margin-top: 0; }
+.flow-figure button { display: block; width: 100%; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; cursor: zoom-in; }
+.flow-figure button:hover { border-color: #22d3ee; }
+.flow-figure img { display: block; width: 100%; height: auto; max-height: 340px; object-fit: contain; }
+.flow-figure p { margin: 0; }
+.flow-figure figcaption { margin-top: 6px; font-size: 12px; }
+.flow-viewer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); }
+.flow-viewer header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.flow-viewer header strong { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.flow-area { flex: 1; min-height: 0; overflow: auto; background: #fff; display: grid; place-items: center; }
+.flow-area img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.flow-area.zoomed { display: block; place-items: start; cursor: grab; }
+.flow-area.zoomed:active { cursor: grabbing; }
+.flow-area.zoomed img { display: block; max-width: none; max-height: none; }

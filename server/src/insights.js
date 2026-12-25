@@ -3,10 +3,12 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { cacheGet, cacheSet } from './cache.js';
 import { ghTarball } from './github.js';
+import { FLOW_XML, listFlows, parseFlow } from './flows.js';
 
 const gunzip = promisify(zlib.gunzip);
-const VERSION = 1; // aumente ao mudar as regras, para refazer a leitura
+const VERSION = 4; // aumente ao mudar as regras, para refazer a leitura
 const MAX_FILE = 400_000;
+const MAX_FLOW = 4_000_000;
 const MAX_UNPACKED = 300_000_000;
 
 const CODE = /\.(m?[jt]sx?|cjs|vue|svelte|php|py|java|cs|go|rb|kt|dart|html?|ftl|ya?ml|properties)$/i;
@@ -76,7 +78,8 @@ export function readTar(buf) {
       const prefix = str(345, 155);
       const path = (longName || (prefix ? `${prefix}/${short}` : short)).replace(/^[^/]+\//, '');
       longName = null;
-      if ((kind === '0' || kind === '') && size <= MAX_FILE && !THIRD_PARTY.test(path) && (CODE.test(path) || MANIFEST.test(path))) {
+      const wanted = FLOW_XML.test(path) ? size <= MAX_FLOW : size <= MAX_FILE && !THIRD_PARTY.test(path) && (CODE.test(path) || MANIFEST.test(path));
+      if ((kind === '0' || kind === '') && wanted) {
         files.push({ path, text: buf.toString('utf8', body, body + size) });
       }
     }
@@ -106,10 +109,11 @@ const withoutComments = (text) =>
     .split('\n')
     .filter((l) => !/^\s*(\/\/|#|\*)/.test(l));
 
-/** Analisa os arquivos lidos: devolve tecnologias (além das linguagens) e integrações. */
+/** Analisa os arquivos lidos: devolve tecnologias (além das linguagens), integrações e fluxos do Fluig. */
 export function scanSource(sources) {
   const tech = new Set();
   const found = new Map();
+  const flows = {};
   const add = (name, kind, path) => {
     const key = name.toLowerCase();
     const cur = found.get(key) || { name, kind, files: new Set() };
@@ -118,6 +122,11 @@ export function scanSource(sources) {
   };
 
   for (const file of sources) {
+    const flowId = file.path.match(FLOW_XML)?.[1];
+    if (flowId) {
+      flows[flowId] = parseFlow(file.text);
+      continue;
+    }
     if (MANIFEST.test(file.path)) {
       for (const dep of dependencies(file)) {
         const rule = DEPS.find(([re]) => re.test(dep));
@@ -150,7 +159,7 @@ export function scanSource(sources) {
   const integrations = [...found.values()]
     .map((i) => ({ name: i.name, kind: i.kind, files: i.files.size }))
     .sort((a, b) => a.kind.localeCompare(b.kind) || b.files - a.files || a.name.localeCompare(b.name));
-  return { tech: [...tech], integrations };
+  return { tech: [...tech], integrations, flows };
 }
 
 // ------------------------------------------------------------ produto
@@ -212,5 +221,5 @@ export async function analyzeRepo({ repo, branch, headSha, files, language }) {
     }
   }
   const tech = [...scan.tech, ...techFromFiles(files)];
-  return { product: detectProduct(files, scan.tech, language), tech, integrations: scan.integrations };
+  return { product: detectProduct(files, scan.tech, language), tech, integrations: scan.integrations, flows: listFlows(files, scan.flows) };
 }

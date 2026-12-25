@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Modal from './Modal.jsx';
+import FlowImage from './FlowImage.jsx';
 import { askAgent } from '../api.js';
 
 // a conversa de cada projeto continua de onde parou enquanto a página estiver aberta
@@ -45,6 +46,17 @@ export default function AgentChat({ project, onDossier, onClose }) {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [messages, busy, error]);
 
+  const flows = project.flows || [];
+  const showFlow = () => {
+    const done = [
+      ...messages,
+      { role: 'user', content: flows.length > 1 ? 'Mostre os fluxos BPMN' : 'Mostre o fluxo BPMN' },
+      { role: 'assistant', content: flows.length > 1 ? `Este projeto tem ${flows.length} processos no Fluig:` : 'Este é o fluxo do processo no Fluig:', flows: flows.map((f) => f.id) },
+    ];
+    conversations.set(project.id, done);
+    setMessages(done);
+  };
+
   const send = async (question) => {
     question = question.trim();
     if (!question || busy) return;
@@ -54,8 +66,8 @@ export default function AgentChat({ project, onDossier, onClose }) {
     setError(null);
     setBusy(true);
     try {
-      const { answer } = await askAgent(project.repo, question, messages);
-      const done = [...next, { role: 'assistant', content: answer }];
+      const { answer, flows: shown } = await askAgent(project.repo, question, messages.map(({ role, content }) => ({ role, content })));
+      const done = [...next, { role: 'assistant', content: answer, flows: shown }];
       conversations.set(project.id, done);
       if (alive.current) setMessages(done);
     } catch (e) {
@@ -83,7 +95,7 @@ export default function AgentChat({ project, onDossier, onClose }) {
       <div className="agent-messages" role="log" aria-live="polite">
         <div className="agent-msg assistant">Oi! Conheço o README, os commits e as integrações deste projeto. O que você quer saber?</div>
         {messages.map((m, i) => (
-          <div key={i} className={`agent-msg ${m.role}`}>
+          <div key={i} className={`agent-msg ${m.role} ${m.flows?.length ? 'with-flow' : ''}`}>
             {m.role === 'user' ? m.content : (
               <div className="markdown">
                 <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={['img']}
@@ -92,11 +104,14 @@ export default function AgentChat({ project, onDossier, onClose }) {
                 </ReactMarkdown>
               </div>
             )}
+            {flows.filter((f) => m.flows?.includes(f.id)).map((f) => <FlowImage key={f.id} repo={project.repo} flow={f} />)}
           </div>
         ))}
         {busy && <div className="agent-msg assistant thinking">Mastigando a pergunta…</div>}
         {!messages.length && !busy && (
           <div className="agent-suggestions">
+            {flows.length > 0 && <button className="btn small primary" onClick={showFlow}>{flows.length > 1 ? 'Ver os fluxos BPMN' : 'Ver o fluxo BPMN'}</button>}
+            {flows.length > 0 && <button className="btn small" onClick={() => send('Explique o fluxo do processo passo a passo')}>Explique o fluxo do processo</button>}
             {SUGGESTIONS.map((s) => <button key={s} className="btn small" onClick={() => send(s)}>{s}</button>)}
           </div>
         )}
@@ -109,7 +124,10 @@ export default function AgentChat({ project, onDossier, onClose }) {
       </form>
       <footer className="agent-note">
         <span>Respostas geradas por IA; podem conter erros.</span>
-        <button className="btn small ghost" onClick={onDossier}>Ver o dossiê</button>
+        <span className="agent-links">
+          {flows.length > 0 && messages.length > 0 && <button className="btn small ghost" onClick={showFlow} disabled={busy}>Ver o fluxo BPMN</button>}
+          <button className="btn small ghost" onClick={onDossier}>Ver o dossiê</button>
+        </span>
       </footer>
     </Modal>
   );
