@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createCity } from '../city/scene.js';
 import { fmtDate, fmtDateTime } from '../utils.jsx';
+import { track } from '../usage.js';
 
 export default function City({ projects, types, onFloorClick, onFacadeClick }) {
   const containerRef = useRef(null);
@@ -28,6 +29,7 @@ export default function City({ projects, types, onFloorClick, onFacadeClick }) {
       });
     } catch (e) {
       console.error(e);
+      track('error', { detail: 'cidade' });
       setError('Seu navegador não conseguiu iniciar o WebGL necessário para a cidade 3D.');
       return;
     }
@@ -65,7 +67,14 @@ export default function City({ projects, types, onFloorClick, onFacadeClick }) {
       </div>
 
       <div className="city-panel top-right controls">
-        <select onChange={(e) => e.target.value !== '' && cityRef.current?.focusBuilding(Number(e.target.value))} value="">
+        <select
+          value=""
+          onChange={(e) => {
+            if (e.target.value === '') return;
+            track('building_focus', { project: projects[e.target.value] });
+            cityRef.current?.focusBuilding(Number(e.target.value));
+          }}
+        >
           <option value="">Ir até o prédio…</option>
           {projects.map((p, i) => (
             <option key={p.id} value={i}>{p.name} ({p.commitCount} andares)</option>

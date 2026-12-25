@@ -6,11 +6,11 @@ const CHECK_MS = 5_000;
 const RETRY_MS = 30_000;
 const READ_MS = 3_000; // espera máxima por uma leitura: passou disso, o app segue sem o banco
 const WRITE_MS = 20_000;
-const enabled = !!process.env.DB_HOST;
+export const dbEnabled = !!process.env.DB_HOST;
 let pool = null;
 let ready = null;
 let lastFailure = 0;
-let status = enabled ? 'conectando' : 'desligado';
+let status = dbEnabled ? 'conectando' : 'desligado';
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS projects (
@@ -49,6 +49,19 @@ const TABLES = [
     blob_base  VARCHAR(500) NOT NULL,
     CONSTRAINT fk_readmes_project FOREIGN KEY (repo) REFERENCES projects (repo) ON DELETE CASCADE
   ) DEFAULT CHARSET = utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS usage_events (
+    id        CHAR(36) NOT NULL PRIMARY KEY,
+    at        DATETIME(3) NOT NULL,
+    visitor   CHAR(16) NOT NULL COMMENT 'código aleatório do navegador',
+    session   CHAR(16) NOT NULL,
+    device    VARCHAR(20) NOT NULL,
+    event     VARCHAR(40) NOT NULL,
+    tab       VARCHAR(20) NOT NULL,
+    project   VARCHAR(200) NULL,
+    detail    VARCHAR(100) NULL,
+    value     INT NULL,
+    KEY idx_usage_at (at)
+  ) DEFAULT CHARSET = utf8mb4`,
 ];
 
 export const dbStatus = () => status;
@@ -73,7 +86,7 @@ function connect() {
 }
 
 async function open() {
-  if (!enabled) return null;
+  if (!dbEnabled) return null;
   if (!ready) {
     if (Date.now() - lastFailure < RETRY_MS) return null;
     ready = (async () => {
@@ -92,7 +105,13 @@ async function open() {
       status = 'ok';
       console.log('[db] MySQL conectado');
       return pool;
-    })();
+    })().catch((e) => {
+      // inclusive senha recusada: sem isto, a falha ficaria guardada e o app só voltaria ao banco reiniciando
+      status = 'erro';
+      ready = null;
+      lastFailure = Date.now();
+      throw e;
+    });
   }
   return ready;
 }
@@ -197,3 +216,22 @@ export const loadCommitDetail = (repo, sha) =>
 /** Só grava se o commit pertencer a um projeto já sincronizado. */
 export const saveCommitDetail = (repo, raw) =>
   safe('gravar commit', (p) => p.query('UPDATE commits SET detail = ? WHERE repo = ? AND sha = ?', [JSON.stringify(raw), repo, raw.sha]));
+
+const EVENT_FIELDS = ['id', 'at', 'visitor', 'session', 'device', 'event', 'tab', 'project', 'detail', 'value'];
+const EVENT_COLUMNS = EVENT_FIELDS.map((c) => `\`${c}\``).join(', ');
+
+/** O IGNORE evita duplicar eventos reenviados depois de uma gravação que demorou a responder. */
+export const saveEvents = (rows) =>
+  safe('gravar eventos de uso', async (p) => {
+    await p.query(`INSERT IGNORE INTO usage_events (${EVENT_COLUMNS}) VALUES ?`, [rows.map((r) => EVENT_FIELDS.map((c) => (c === 'at' ? new Date(r.at) : r[c])))]);
+    return true;
+  }, WRITE_MS);
+
+/** Os eventos mais recentes do período, do mais antigo ao mais novo. */
+export const loadEvents = (since, limit) =>
+  safe('ler eventos de uso', async (p) => {
+    const [rows] = await p.query(`SELECT ${EVENT_COLUMNS} FROM usage_events WHERE at >= ? ORDER BY at DESC LIMIT ?`, [new Date(since), limit]);
+    return rows.reverse().map((r) => ({ ...r, at: r.at.getTime() }));
+  }, WRITE_MS);
+
+export const purgeEvents = (before) => safe('limpar eventos de uso', (p) => p.query('DELETE FROM usage_events WHERE at < ?', [new Date(before)]), WRITE_MS);

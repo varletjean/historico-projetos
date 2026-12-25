@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAY, duration, fmtDate, langColor, plural, STAGE_META } from '../utils.jsx';
+import { track } from '../usage.js';
 
 const LABEL_W = 220;
 const ROW_H = 64;
@@ -26,6 +27,16 @@ export default function Timeline({ projects, onSelect }) {
     ro.observe(wrapRef.current);
     return () => ro.disconnect();
   }, []);
+
+  const lastZoom = useRef(zoom);
+  useEffect(() => {
+    if (zoom === lastZoom.current) return;
+    const timer = setTimeout(() => {
+      lastZoom.current = zoom;
+      track('timeline_zoom');
+    }, 1000); // um registro por ajuste, não por passo
+    return () => clearTimeout(timer);
+  }, [zoom]);
 
   const rows = useMemo(() => {
     const list = projects.map((p) => ({ ...p, s: new Date(p.start).getTime(), e: new Date(p.end).getTime() }));
@@ -78,7 +89,7 @@ export default function Timeline({ projects, onSelect }) {
             ['duration', 'Duração'],
             ['commits', 'Commits'],
           ].map(([k, l]) => (
-            <button key={k} className={`chip ${sort === k ? 'active' : ''}`} onClick={() => setSort(k)}>{l}</button>
+            <button key={k} className={`chip ${sort === k ? 'active' : ''}`} onClick={() => { track('timeline_sort', { detail: k }); setSort(k); }}>{l}</button>
           ))}
         </div>
         <div className="toolbar-group">

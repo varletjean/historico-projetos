@@ -9,6 +9,7 @@ Node.js (Express) no back-end, React + Vite no front-end e three.js na cidade.
 | 📋 **Kanban** | Cards nas colunas Início → Desenvolvimento → Testes → Validação → Deploy em produção. O card abre os commits já explicados, com os prints. |
 | 🌃 **Cidade** | Cidade noturna em 2D: cada prédio é um projeto e cada andar é um commit (o térreo é o primeiro). A fachada traz o nome e as datas. Clique em um andar para ver o que mudou naquele commit. |
 | 🕹️ **Arcade** | Jogo pixel-art *Sobe & Desce*: escolha um prédio, o personagem chama um táxi e entra. Lá dentro, ande (← →), use o elevador (↑ ↓, segure para acelerar) e encontre secretárias e estagiários: eles trombam em você, os papéis voam e o commit daquele andar se abre. A barra à direita mostra todos os andares e leva o elevador direto ao andar clicado. |
+| 📊 **Uso** | Painel com o comportamento dos visitantes: sessões, tempo por aba, projetos mais procurados, dificuldades e o passo a passo das últimas sessões. |
 
 ## Como rodar (desenvolvimento)
 
@@ -84,6 +85,17 @@ No térreo de cada prédio, a capivara responde perguntas sobre o projeto a part
 - Limites: 6 perguntas por minuto e 40 por hora para cada visitante, e `AI_DAILY_LIMIT` por dia no total (padrão 400).
 - O token fica só no servidor, mas o README e os títulos dos commits são enviados ao provedor da IA.
 
+## Eventos de uso
+
+A página registra o que os visitantes abrem, e a aba **Uso** resume os últimos 7, 30 ou 90 dias.
+
+- **O que é gravado:** troca de abas, tempo ativo, projetos, commits, prints e links abertos, buscas e filtros, conversas com a capivara, erros e cliques repetidos em algo que não responde. A lista completa está em `EVENTS`, no `server/src/usage.js`.
+- **O que não é gravado:** IP, nome e o texto das buscas e perguntas. Cada navegador recebe um código aleatório, guardado no `localStorage`.
+- **Onde fica:** tabela `usage_events` do MySQL. Sem `DB_HOST`, vai para `usage.jsonl`, na pasta do cache. Os eventos são apagados depois de 180 dias.
+- **O painel ainda é público:** qualquer visitante pode abrir a aba. Quando a área protegida existir, é preciso exigir login também em `GET /api/usage`, e não só esconder a aba.
+
+Para registrar algo novo, inclua o evento em `EVENTS` e chame `track('nome', { project, detail, value })` no componente.
+
 ## Docker
 
 ```bash
@@ -139,10 +151,12 @@ server/src/
   agent.js      agente de IA da recepção
   explain.js    explicação dos commits
   github.js     cliente da API do GitHub
+  usage.js      eventos de uso e resumo do painel
   cache.js      cache em memória e em disco
   demo.js       dados do modo demonstração
 client/src/
-  tabs/         Timeline, Kanban e Cidade
+  tabs/         Timeline, Kanban, Cidade, Arcade e Uso
+  usage.js      registro dos eventos de uso
   city/scene.js cena three.js (shader dos prédios, rua, carros, céu)
   components/   modais, detalhe de commit, diff, galeria
 ```

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchProjects } from './api.js';
 import { fmtDate, plural } from './utils.jsx';
+import { PANEL, setUsageTab, track } from './usage.js';
 import Timeline from './tabs/Timeline.jsx';
 import Kanban from './tabs/Kanban.jsx';
 import City from './tabs/City.jsx';
 import Arcade from './tabs/Arcade.jsx';
+import Usage from './tabs/Usage.jsx';
 import ProjectModal from './components/ProjectModal.jsx';
 import CommitModal from './components/CommitModal.jsx';
 import Dossier from './components/Dossier.jsx';
@@ -15,6 +17,7 @@ const TABS = [
   { key: 'kanban', label: 'Kanban', icon: '📋' },
   { key: 'cidade', label: 'Cidade', icon: '🌃' },
   { key: 'arcade', label: 'Arcade', icon: '🕹️' },
+  { key: PANEL, label: 'Uso', icon: '📊' },
 ];
 
 export default function App() {
@@ -29,22 +32,26 @@ export default function App() {
   const load = useCallback(async (refresh = false) => {
     setLoading(true);
     setError(null);
+    if (refresh) track('refresh');
     try {
       setData(await fetchProjects(refresh));
     } catch (e) {
       setError(e.message);
+      track('error', { detail: 'projetos' });
     } finally {
       setLoading(false);
     }
   }, []);
 
+  // antes do carregamento, para os eventos dele já saberem a aba
+  useEffect(() => {
+    history.replaceState(null, '', `#${tab}`);
+    setUsageTab(tab);
+  }, [tab]);
+
   useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    history.replaceState(null, '', `#${tab}`);
-  }, [tab]);
 
   const projects = data?.projects || [];
   const stats = useMemo(() => {
@@ -55,9 +62,19 @@ export default function App() {
     return { commits, start, end };
   }, [projects]);
 
-  const openProject = (project, initialTab = 'overview') => setProjectModal({ project, initialTab });
-  const openDossier = (project, fromReception = false) => setDossier({ project, fromReception });
+  const openProject = (project, initialTab = 'overview') => {
+    track('project_open', { project });
+    setProjectModal({ project, initialTab });
+  };
+  const openDossier = (project, options) => {
+    track('dossier_open', { project });
+    setDossier({ project, ...options });
+  };
   const [chat, setChat] = useState(null); // projeto da conversa com o agente da recepção
+  const openChat = (project) => {
+    track('agent_open', { project });
+    setChat(project);
+  };
   const closeChat = useCallback(() => setChat(null), []);
   const closeDossier = useCallback(() => setDossier(null), []);
   const openCommit = (project, index) => setCommitModal({ project, index });
@@ -107,8 +124,9 @@ export default function App() {
       )}
 
       <main className="content">
-        {loading && !data && <div className="loading"><div className="spinner" /> Lendo repositórios do GitHub…</div>}
-        {data && !projects.length && !loading && <div className="empty">Nenhum projeto para exibir.</div>}
+        {loading && !data && tab !== PANEL && <div className="loading"><div className="spinner" /> Lendo repositórios do GitHub…</div>}
+        {data && !projects.length && !loading && tab !== PANEL && <div className="empty">Nenhum projeto para exibir.</div>}
+        {tab === PANEL && <Usage projects={projects} />}
         {projects.length > 0 && (
           <>
             {tab === 'timeline' && <Timeline projects={projects} onSelect={(p) => openProject(p)} />}
@@ -121,8 +139,8 @@ export default function App() {
                 projects={projects}
                 paused={!!commitModal || !!projectModal || !!dossier || !!chat}
                 onCommit={openCommit}
-                onEnter={openDossier}
-                onReception={(p) => (data.agent ? setChat(p) : openDossier(p, true))}
+                onEnter={(p) => openDossier(p)}
+                onReception={(p) => (data.agent ? openChat(p) : openDossier(p, { fromReception: true }))}
               />
             )}
           </>
@@ -143,7 +161,7 @@ export default function App() {
           onClose={closeChat}
           onDossier={() => {
             setChat(null);
-            setDossier({ project: chat, inside: true });
+            openDossier(chat, { inside: true });
           }}
         />
       )}

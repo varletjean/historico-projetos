@@ -6,6 +6,7 @@ import { listProjects, getReadme, getCommitDetail, getProjectWithReadme, require
 import { ghRaw } from './github.js';
 import { dbStatus } from './db.js';
 import { ask, parseQuestion } from './agent.js';
+import { recordEvents, usageReport } from './usage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
@@ -33,6 +34,14 @@ app.post('/api/projects/:owner/:repo/ask', express.json({ limit: '32kb' }), wrap
   const repo = await repoOf(req);
   return ask({ messages, ip: req.ip, load: () => getProjectWithReadme(repo) });
 }));
+
+// Eventos de uso: a página envia, o painel lê
+app.post('/api/usage/events', express.json({ limit: '32kb' }), wrap(async (req) => {
+  await recordEvents({ body: req.body, ip: req.ip, userAgent: req.get('user-agent') });
+  return { ok: true };
+}));
+// TODO: exigir login aqui quando a área protegida existir; por enquanto o painel é público
+app.get('/api/usage', wrap((req) => usageReport(req.query.days)));
 
 // Proxy de imagens para repositórios privados (usa o GTOKEN do servidor). Nenhum outro tipo de arquivo é entregue.
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };

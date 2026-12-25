@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createArcade, CHARACTERS } from '../arcade/game.js';
 import { createSound } from '../arcade/sound.js';
+import { track } from '../usage.js';
 
 const CHAR_INFO = {
   taxi: { icon: '🚕', label: 'Táxi', hint: 'Escolha um prédio: o personagem chama um táxi e vai até lá.' },
@@ -80,6 +81,7 @@ export default function Arcade({ projects, paused, onCommit, onEnter, onReceptio
       });
     } catch (e) {
       console.error(e);
+      track('error', { detail: 'arcade' });
       setError('Não foi possível iniciar o jogo neste navegador.');
       return;
     }
@@ -109,6 +111,7 @@ export default function Arcade({ projects, paused, onCommit, onEnter, onReceptio
     soundRef.current.unlock();
     if (gameRef.current?.setCharacter(c) === false) return;
     soundRef.current.play('select');
+    if (c !== character) track('arcade_character', { detail: c });
     setCharacter(c);
     store(CHAR_KEY, c);
   };
@@ -177,7 +180,10 @@ export default function Arcade({ projects, paused, onCommit, onEnter, onReceptio
             disabled={busy}
             onChange={(e) => {
               soundRef.current.unlock();
-              if (e.target.value !== '') gameRef.current?.select(Number(e.target.value));
+              if (e.target.value !== '') {
+                track('building_focus', { project: projects[e.target.value] });
+                gameRef.current?.select(Number(e.target.value));
+              }
               e.target.blur();
             }}
           >

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchCommit } from '../api.js';
 import { richText } from '../utils.jsx';
+import { track } from '../usage.js';
 import { FileDiff } from './DiffView.jsx';
 
 const cache = new Map();
@@ -8,6 +9,12 @@ const cache = new Map();
 export default function CommitDetail({ project, commit, compact = false }) {
   const key = `${project.repo}@${commit.sha}`;
   const [state, setState] = useState(() => (cache.has(key) ? { data: cache.get(key) } : { loading: true }));
+
+  // só conta quem parou no commit, não quem passou por ele trocando de andar
+  useEffect(() => {
+    const timer = setTimeout(() => track('commit_open', { project, detail: commit.sha }), 600);
+    return () => clearTimeout(timer);
+  }, [project, commit.sha]);
 
   useEffect(() => {
     if (cache.has(key)) {
@@ -21,7 +28,11 @@ export default function CommitDetail({ project, commit, compact = false }) {
         cache.set(key, data);
         alive && setState({ data });
       })
-      .catch((e) => alive && setState({ error: e.message }));
+      .catch((e) => {
+        if (!alive) return;
+        track('error', { detail: 'commit' });
+        setState({ error: e.message });
+      });
     return () => {
       alive = false;
     };
@@ -75,7 +86,7 @@ export default function CommitDetail({ project, commit, compact = false }) {
         ))}
       </div>
       {commit.url && (
-        <a className="link" href={commit.url} target="_blank" rel="noreferrer">
+        <a className="link" href={commit.url} target="_blank" rel="noreferrer" onClick={() => track('link_open', { project, detail: 'commit' })}>
           Ver commit no GitHub ↗
         </a>
       )}

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import Modal from './Modal.jsx';
 import FlowImage from './FlowImage.jsx';
 import { askAgent } from '../api.js';
+import { track } from '../usage.js';
 
 // a conversa de cada projeto continua de onde parou enquanto a página estiver aberta
 const conversations = new Map();
@@ -48,6 +49,7 @@ export default function AgentChat({ project, onDossier, onClose }) {
 
   const flows = project.flows || [];
   const showFlow = () => {
+    track('agent_flow', { project });
     const done = [
       ...messages,
       { role: 'user', content: flows.length > 1 ? 'Mostre os fluxos BPMN' : 'Mostre o fluxo BPMN' },
@@ -57,9 +59,10 @@ export default function AgentChat({ project, onDossier, onClose }) {
     setMessages(done);
   };
 
-  const send = async (question) => {
+  const send = async (question, kind = 'sugestao') => {
     question = question.trim();
     if (!question || busy) return;
+    track('agent_question', { project, detail: kind });
     const next = [...messages, { role: 'user', content: question }];
     setMessages(next);
     setText('');
@@ -71,6 +74,7 @@ export default function AgentChat({ project, onDossier, onClose }) {
       conversations.set(project.id, done);
       if (alive.current) setMessages(done);
     } catch (e) {
+      track('error', { detail: 'agente' });
       if (!alive.current) return;
       setMessages(messages); // a pergunta volta para o campo, pronta para tentar de novo
       setText(question);
@@ -118,7 +122,7 @@ export default function AgentChat({ project, onDossier, onClose }) {
         {error && <div className="banner error" role="alert">{error}</div>}
         <div ref={endRef} />
       </div>
-      <form className="agent-form" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+      <form className="agent-form" onSubmit={(e) => { e.preventDefault(); send(text, 'livre'); }}>
         <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Escreva sua pergunta" aria-label="Sua pergunta" />
         <button className="btn primary" disabled={busy || !text.trim()}>Perguntar</button>
       </form>

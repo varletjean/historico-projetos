@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { fetchReadme } from '../api.js';
+import { track } from '../usage.js';
 
 const isAbsolute = (u) => /^([a-z]+:|\/\/|#|\/)/i.test(u);
 
@@ -12,11 +13,15 @@ export default function Readme({ project }) {
     let alive = true;
     fetchReadme(project.repo)
       .then((d) => alive && setState({ data: d }))
-      .catch((e) => alive && setState({ error: e.message }));
+      .catch((e) => {
+        if (!alive) return;
+        if (project.hasReadme) track('error', { detail: 'readme' }); // não ter README não é falha
+        setState({ error: e.message });
+      });
     return () => {
       alive = false;
     };
-  }, [project.repo]);
+  }, [project.repo, project.hasReadme]);
 
   if (state.loading) return <div className="loading small"><div className="spinner" /> Carregando README…</div>;
   if (state.error) return <div className="empty small">{state.error}</div>;

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal.jsx';
 import CommitDetail from './CommitDetail.jsx';
 import Screenshots from './Screenshots.jsx';
 import Readme from './Readme.jsx';
 import StagePipeline from './StagePipeline.jsx';
+import { track } from '../usage.js';
 import { busiestMonth, duration, fmtDate, fmtDateTime, fmtMonth, langColor, plural, STAGE_META } from '../utils.jsx';
 
 function Overview({ project }) {
@@ -111,6 +112,17 @@ function CommitList({ project }) {
     return [...map.entries()];
   }, [project.commits, type, query, order]);
 
+  const found = groups.reduce((s, [, list]) => s + list.length, 0);
+  useEffect(() => {
+    if (!query.trim()) return;
+    const timer = setTimeout(() => track('commit_search', { project, value: found }), 1000); // quando para de digitar
+    return () => clearTimeout(timer);
+  }, [query]);
+  const filter = (t) => {
+    track('commit_filter', { project, detail: t });
+    setType(t);
+  };
+
   return (
     <div className="commit-list">
       <div className="toolbar">
@@ -120,9 +132,9 @@ function CommitList({ project }) {
         </button>
       </div>
       <div className="chips filter">
-        <button className={`chip ${type === 'all' ? 'active' : ''}`} onClick={() => setType('all')}>Todos ({project.commitCount})</button>
+        <button className={`chip ${type === 'all' ? 'active' : ''}`} onClick={() => filter('all')}>Todos ({project.commitCount})</button>
         {project.typeSummary.map((t) => (
-          <button key={t.type} className={`chip ${type === t.type ? 'active' : ''}`} style={{ '--c': t.color }} onClick={() => setType(t.type)}>
+          <button key={t.type} className={`chip ${type === t.type ? 'active' : ''}`} style={{ '--c': t.color }} onClick={() => filter(t.type)}>
             <i className="dot" /> {t.label} ({t.count})
           </button>
         ))}
@@ -161,6 +173,10 @@ function CommitList({ project }) {
 
 export default function ProjectModal({ project, initialTab = 'overview', onClose }) {
   const [tab, setTab] = useState(initialTab);
+  const show = (key) => {
+    if (key !== tab) track('project_tab', { project, detail: key });
+    setTab(key);
+  };
   const tabs = [
     { key: 'overview', label: 'Visão geral' },
     { key: 'commits', label: `O que foi feito (${project.commitCount})` },
@@ -180,19 +196,19 @@ export default function ProjectModal({ project, initialTab = 'overview', onClose
           {project.stars > 0 && <> · ★ {project.stars}</>}
         </div>
         <div className="header-links">
-          {project.url && <a className="btn small" href={project.url} target="_blank" rel="noreferrer">GitHub ↗</a>}
-          {project.homepage && <a className="btn small primary" href={project.homepage} target="_blank" rel="noreferrer">Ver online ↗</a>}
+          {project.url && <a className="btn small" href={project.url} target="_blank" rel="noreferrer" onClick={() => track('link_open', { project, detail: 'github' })}>GitHub ↗</a>}
+          {project.homepage && <a className="btn small primary" href={project.homepage} target="_blank" rel="noreferrer" onClick={() => track('link_open', { project, detail: 'site' })}>Ver online ↗</a>}
         </div>
         <nav className="subtabs">
           {tabs.map((t) => (
-            <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setTab(t.key)}>{t.label}</button>
+            <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => show(t.key)}>{t.label}</button>
           ))}
         </nav>
       </div>
       <div className="modal-body">
         {tab === 'overview' && <Overview project={project} />}
         {tab === 'commits' && <CommitList project={project} />}
-        {tab === 'prints' && <Screenshots shots={project.screenshots} />}
+        {tab === 'prints' && <Screenshots shots={project.screenshots} onOpen={() => track('print_open', { project })} />}
         {tab === 'readme' && <Readme project={project} />}
       </div>
     </Modal>

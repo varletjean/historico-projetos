@@ -14,3 +14,11 @@ export const askAgent = (repo, question, history) =>
     body: JSON.stringify({ question, history: history.slice(-6) }),
   });
 export const fetchCommit = (repo, sha) => get(`/api/projects/${repo}/commits/${sha}`);
+export const fetchUsage = (days) => get(`/api/usage?days=${days}`);
+export const sendUsage = (batch) =>
+  get('/api/usage/events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(batch),
+    keepalive: true, // termina o envio mesmo com a página fechando
+  });

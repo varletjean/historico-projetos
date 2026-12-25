@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export default function Screenshots({ shots }) {
+export default function Screenshots({ shots, onOpen }) {
   const [open, setOpen] = useState(null);
   const [broken, setBroken] = useState(() => new Set());
   const visible = shots.filter((s) => !broken.has(s.url));
@@ -30,7 +30,7 @@ export default function Screenshots({ shots }) {
     <>
       <div className="gallery">
         {visible.map((s, i) => (
-          <figure key={s.url} onClick={() => setOpen(i)}>
+          <figure key={s.url} onClick={() => { onOpen(); setOpen(i); }}>
             <img src={s.url} alt={s.caption} loading="lazy" onError={() => setBroken((b) => new Set(b).add(s.url))} />
             <figcaption>{s.caption}</figcaption>
           </figure>
