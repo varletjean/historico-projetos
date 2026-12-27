@@ -7,6 +7,7 @@
 #   GTOKEN           (opcional) token do GitHub usado pelo app para ler os repositórios
 #   BASE_URL_AI_API  (opcional) endereço da API de IA, terminando em /v1
 #   TOKEN_AI_API     (opcional) token da API de IA; sem ele, a capivara da recepção só mostra o dossiê
+#   USAGE_KEY        (opcional) chave que libera IP, cidade e conversas com a IA na aba Uso
 # Variables opcionais (mesma tela, aba "Variables"):
 #   VPS_PORT (padrão 22) · DEPLOY_DIR (padrão /opt/historico-projetos) · APP_PORT (padrão 8080)
 
@@ -121,6 +122,7 @@ jobs:
           GTOKEN: ${{ secrets.GTOKEN }}
           BASE_URL_AI_API: ${{ secrets.BASE_URL_AI_API }}
           TOKEN_AI_API: ${{ secrets.TOKEN_AI_API }}
+          USAGE_KEY: ${{ secrets.USAGE_KEY }}
         run: |
           umask 077
           cat > deploy.env <<ENV
@@ -129,6 +131,7 @@ jobs:
           GTOKEN=${GTOKEN}
           BASE_URL_AI_API=${BASE_URL_AI_API}
           TOKEN_AI_API=${TOKEN_AI_API}
+          USAGE_KEY=${USAGE_KEY}
           CACHE_TTL_MINUTES=60
           MAX_COMMITS=400
           ENV

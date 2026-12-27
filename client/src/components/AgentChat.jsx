@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm';
 import Modal from './Modal.jsx';
 import FlowImage from './FlowImage.jsx';
 import { askAgent } from '../api.js';
-import { track } from '../usage.js';
+import { track, usageIds } from '../usage.js';
 
 // a conversa de cada projeto continua de onde parou enquanto a página estiver aberta
 const conversations = new Map();
@@ -69,7 +69,7 @@ export default function AgentChat({ project, onDossier, onClose }) {
     setError(null);
     setBusy(true);
     try {
-      const { answer, flows: shown } = await askAgent(project.repo, question, messages.map(({ role, content }) => ({ role, content })));
+      const { answer, flows: shown } = await askAgent(project.repo, question, messages.map(({ role, content }) => ({ role, content })), usageIds());
       const done = [...next, { role: 'assistant', content: answer, flows: shown }];
       conversations.set(project.id, done);
       if (alive.current) setMessages(done);
@@ -127,7 +127,7 @@ export default function AgentChat({ project, onDossier, onClose }) {
         <button className="btn primary" disabled={busy || !text.trim()}>Perguntar</button>
       </form>
       <footer className="agent-note">
-        <span>Respostas geradas por IA; podem conter erros.</span>
+        <span>Respostas geradas por IA; podem conter erros. As conversas ficam registradas.</span>
         <span className="agent-links">
           {flows.length > 0 && messages.length > 0 && <button className="btn small ghost" onClick={showFlow} disabled={busy}>Ver o fluxo BPMN</button>}
           <button className="btn small ghost" onClick={onDossier}>Ver o dossiê</button>

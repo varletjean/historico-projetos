@@ -1,5 +1,6 @@
-// Registro anônimo de como o site é usado; o painel da aba Uso mostra o resultado.
-// Nunca envia textos digitados (buscas e perguntas): só o que foi aberto, quando e em qual aba.
+// Registro de como o site é usado; o painel da aba Uso mostra o resultado.
+// Envia o que foi aberto, quando e em qual aba, e o tamanho da tela. O texto das buscas não é enviado;
+// as perguntas à IA são guardadas pelo servidor, ligadas à sessão por usageIds().
 import { sendUsage } from './api.js';
 
 export const PANEL = 'uso'; // consultar o painel não conta como uso do site
@@ -41,6 +42,12 @@ function device() {
   if (!window.matchMedia?.('(pointer: coarse)').matches) return 'computador';
   return Math.min(screen.width, screen.height) < 600 ? 'celular' : 'tablet';
 }
+
+/** Tamanho da tela em pixels CSS (o que o site enxerga) e a escala do sistema. */
+const screenSize = () => ({ width: Math.round(screen.width), height: Math.round(screen.height), ratio: window.devicePixelRatio });
+
+/** Códigos que ligam uma conversa com a IA à sessão do visitante. */
+export const usageIds = () => ({ visitor, session: session?.id });
 
 function origin() {
   const from = referrer;
@@ -92,7 +99,7 @@ export async function flush() {
   const now = Date.now();
   const events = queue.map(({ time, ...e }) => ({ ...e, age: Math.max(0, now - time) }));
   queue = [];
-  await sendUsage({ visitor, session: session.id, device: device(), events }).catch(() => {});
+  await sendUsage({ visitor, session: session.id, device: device(), screen: screenSize(), brave: !!navigator.brave, events }).catch(() => {});
 }
 
 export function setUsageTab(next) {

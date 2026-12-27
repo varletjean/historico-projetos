@@ -62,6 +62,38 @@ const TABLES = [
     value     INT NULL,
     KEY idx_usage_at (at)
   ) DEFAULT CHARSET = utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS usage_sessions (
+    session          CHAR(16) NOT NULL PRIMARY KEY,
+    at               DATETIME(3) NOT NULL,
+    visitor          CHAR(16) NOT NULL,
+    device           VARCHAR(20) NOT NULL,
+    browser          VARCHAR(40) NULL,
+    browser_version  VARCHAR(10) NULL,
+    os               VARCHAR(20) NULL,
+    os_version       VARCHAR(10) NULL,
+    screen           VARCHAR(12) NULL COMMENT 'largura x altura em pixels CSS',
+    pixel_ratio      DOUBLE NULL COMMENT 'escala da tela',
+    ip               VARCHAR(45) NOT NULL,
+    country          CHAR(2) NULL COMMENT 'localização aproximada do IP',
+    region           VARCHAR(100) NULL,
+    city             VARCHAR(100) NULL,
+    latitude         DOUBLE NULL,
+    longitude        DOUBLE NULL,
+    KEY idx_sessions_at (at)
+  ) DEFAULT CHARSET = utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS agent_logs (
+    id        CHAR(36) NOT NULL PRIMARY KEY,
+    at        DATETIME(3) NOT NULL,
+    visitor   CHAR(16) NULL,
+    session   CHAR(16) NULL,
+    ip        VARCHAR(45) NOT NULL,
+    project   VARCHAR(200) NOT NULL,
+    question  TEXT NOT NULL,
+    answer    MEDIUMTEXT NULL,
+    error     VARCHAR(255) NULL COMMENT 'preenchido quando a IA não respondeu',
+    ms        INT NOT NULL COMMENT 'tempo até a resposta',
+    KEY idx_agent_at (at)
+  ) DEFAULT CHARSET = utf8mb4`,
 ];
 
 export const dbStatus = () => status;
@@ -217,21 +249,29 @@ export const loadCommitDetail = (repo, sha) =>
 export const saveCommitDetail = (repo, raw) =>
   safe('gravar commit', (p) => p.query('UPDATE commits SET detail = ? WHERE repo = ? AND sha = ?', [JSON.stringify(raw), repo, raw.sha]));
 
-const EVENT_FIELDS = ['id', 'at', 'visitor', 'session', 'device', 'event', 'tab', 'project', 'detail', 'value'];
-const EVENT_COLUMNS = EVENT_FIELDS.map((c) => `\`${c}\``).join(', ');
+// registros de uso; todos têm a data em "at"
+const LOG_FIELDS = {
+  usage_events: ['id', 'at', 'visitor', 'session', 'device', 'event', 'tab', 'project', 'detail', 'value'],
+  usage_sessions: [
+    'session', 'at', 'visitor', 'device', 'browser', 'browser_version', 'os', 'os_version', 'screen', 'pixel_ratio',
+    'ip', 'country', 'region', 'city', 'latitude', 'longitude',
+  ],
+  agent_logs: ['id', 'at', 'visitor', 'session', 'ip', 'project', 'question', 'answer', 'error', 'ms'],
+};
+const columns = (table) => LOG_FIELDS[table].map((c) => `\`${c}\``).join(', ');
 
-/** O IGNORE evita duplicar eventos reenviados depois de uma gravação que demorou a responder. */
-export const saveEvents = (rows) =>
-  safe('gravar eventos de uso', async (p) => {
-    await p.query(`INSERT IGNORE INTO usage_events (${EVENT_COLUMNS}) VALUES ?`, [rows.map((r) => EVENT_FIELDS.map((c) => (c === 'at' ? new Date(r.at) : r[c])))]);
+/** O IGNORE evita duplicar linhas reenviadas depois de uma gravação que demorou a responder. */
+export const saveRows = (table, rows) =>
+  safe(`gravar ${table}`, async (p) => {
+    await p.query(`INSERT IGNORE INTO ${table} (${columns(table)}) VALUES ?`, [rows.map((r) => LOG_FIELDS[table].map((c) => (c === 'at' ? new Date(r.at) : r[c] ?? null)))]);
     return true;
   }, WRITE_MS);
 
-/** Os eventos mais recentes do período, do mais antigo ao mais novo. */
-export const loadEvents = (since, limit) =>
-  safe('ler eventos de uso', async (p) => {
-    const [rows] = await p.query(`SELECT ${EVENT_COLUMNS} FROM usage_events WHERE at >= ? ORDER BY at DESC LIMIT ?`, [new Date(since), limit]);
+/** As linhas mais recentes do período, da mais antiga à mais nova. */
+export const loadRows = (table, since, limit) =>
+  safe(`ler ${table}`, async (p) => {
+    const [rows] = await p.query(`SELECT ${columns(table)} FROM ${table} WHERE at >= ? ORDER BY at DESC LIMIT ?`, [new Date(since), limit]);
     return rows.reverse().map((r) => ({ ...r, at: r.at.getTime() }));
   }, WRITE_MS);
 
-export const purgeEvents = (before) => safe('limpar eventos de uso', (p) => p.query('DELETE FROM usage_events WHERE at < ?', [new Date(before)]), WRITE_MS);
+export const purgeRows = (table, before) => safe(`limpar ${table}`, (p) => p.query(`DELETE FROM ${table} WHERE at < ?`, [new Date(before)]), WRITE_MS);

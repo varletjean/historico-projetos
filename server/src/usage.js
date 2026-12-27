@@ -1,21 +1,24 @@
 // Eventos de uso do site (o que os visitantes abrem e por onde navegam) e o resumo exibido no painel.
-// O registro é anônimo: um código aleatório por navegador, sem IP, sem nome e sem os textos digitados.
+// Também guarda o aparelho, o IP e a localização aproximada de cada sessão, e as conversas com a IA da recepção.
+// O resumo público não traz IP, cidade nem conversas: isso exige a chave USAGE_KEY.
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { CACHE_DIR } from './cache.js';
-import { dbEnabled, loadEvents, purgeEvents, saveEvents } from './db.js';
+import { cleanIp, locate } from './geo.js';
 import { HttpError } from './github.js';
+import { createLog } from './log.js';
 import { requireListed } from './projects.js';
+import { parseUserAgent } from './userAgent.js';
 
 const DAY = 86400_000;
-const RETENTION_DAYS = 180;
 const MAX_BATCH = 50;
-const MAX_PENDING = 5000;
 const MAX_READ = 50_000; // eventos lidos por consulta: os mais recentes do período
 const TZ = 'America/Sao_Paulo';
 const TABS = ['timeline', 'kanban', 'cidade', 'arcade'];
 const DEVICES = ['computador', 'celular', 'tablet'];
+
+const events = createLog('usage_events', 'usage.jsonl');
+const sessions = createLog('usage_sessions', 'usage-sessions.jsonl');
+const chats = createLog('agent_logs', 'agent-logs.jsonl');
+const known = new Set(); // sessões já enviadas para gravação
 
 // O painel é público e qualquer um pode enviar eventos: só entram nomes e detalhes conhecidos, nunca texto livre.
 const oneOf = (...list) => (v) => list.includes(v);
@@ -96,71 +99,71 @@ export async function parseEvents(body, now = Date.now(), isListed = (repo) => r
   return rows;
 }
 
+const SCREEN = (v) => Number.isInteger(v) && v >= 100 && v <= 20_000;
+
+/** O aparelho e a origem de uma sessão: navegador, sistema, tela, IP e localização aproximada. */
+export function describeSession({ body, ip, userAgent }, now = Date.now()) {
+  const { width, height, ratio } = body.screen || {};
+  ip = cleanIp(ip);
+  return {
+    session: body.session,
+    at: now,
+    visitor: body.visitor,
+    ...parseUserAgent(userAgent, { device: body.device, brave: body.brave === true }),
+    screen: SCREEN(width) && SCREEN(height) ? `${width}x${height}` : null,
+    pixel_ratio: Number.isFinite(ratio) && ratio > 0 && ratio <= 10 ? Math.round(ratio * 100) / 100 : null,
+    ip,
+    ...(locate(ip) || { country: null, region: null, city: null, latitude: null, longitude: null }),
+  };
+}
+
 export async function recordEvents({ body, ip, userAgent = '' }) {
   if (BOTS.test(userAgent)) return;
   if (!allowed(ip)) throw new HttpError('Muitos eventos em pouco tempo.', 429);
-  pending.push(...(await parseEvents(body)));
-  if (pending.length > MAX_PENDING) pending.splice(0, pending.length - MAX_PENDING);
-  await flush();
+  const rows = await parseEvents(body);
+  if (!rows.length) return;
+  const session = describeSession({ body, ip, userAgent });
+  for (const r of rows) r.device = session.device;
+  const saving = [events.add(...rows)];
+  // cada sessão é gravada uma vez; depois de reiniciar o servidor, a repetição é ignorada na gravação ou na leitura
+  if (!known.has(session.session)) {
+    if (known.size >= 5000) known.clear();
+    known.add(session.session);
+    saving.push(sessions.add(session));
+  }
+  await Promise.all(saving);
 }
 
-// ------------------------------------------------------------ armazenamento: MySQL ou, sem banco configurado, um arquivo no cache
-
-const FILE = path.join(CACHE_DIR, 'usage.jsonl');
-const pending = []; // o que ainda não foi gravado; com o banco fora do ar, espera o próximo envio
-let flushing = null;
-let purgedAt = 0;
-
-const flush = () => (flushing ||= write().finally(() => (flushing = null)));
-
-async function write() {
-  if (Date.now() - purgedAt > DAY) {
-    purgedAt = Date.now();
-    const limit = purgedAt - RETENTION_DAYS * DAY;
-    await (dbEnabled ? purgeEvents(limit) : purgeFile(limit));
-  }
-  while (pending.length) {
-    const batch = pending.slice(0, 500);
-    if (!(await (dbEnabled ? saveEvents(batch) : appendFile(batch)))) return;
-    const saved = new Set(batch);
-    pending.splice(0, pending.length, ...pending.filter((e) => !saved.has(e)));
-  }
+/** Guarda uma pergunta feita à IA e a resposta (ou o erro). Não atrasa nem derruba a resposta ao visitante. */
+export function recordChat({ usage, ip, project, question, answer = null, error = null, ms }) {
+  const id = (v) => (typeof v === 'string' && ID.test(v) ? v : null);
+  chats
+    .add({
+      id: crypto.randomUUID(), at: Date.now(), visitor: id(usage?.visitor), session: id(usage?.session), ip: cleanIp(ip),
+      project, question, answer, error: error?.slice(0, 255) ?? null, ms,
+    })
+    .catch((e) => console.warn('[uso] conversa não registrada:', e.message));
 }
 
-async function appendFile(rows) {
-  try {
-    await fs.mkdir(CACHE_DIR, { recursive: true });
-    await fs.appendFile(FILE, rows.map((r) => JSON.stringify(r) + '\n').join(''));
-    return true;
-  } catch (e) {
-    console.warn('[uso] não foi possível gravar os eventos:', e.message);
-    return false;
-  }
-}
+// ------------------------------------------------------------ acesso aos dados pessoais
 
-async function readFile(since) {
-  const text = await fs.readFile(FILE, 'utf8').catch(() => '');
-  const rows = [];
-  for (const line of text.split('\n')) {
-    try {
-      const row = JSON.parse(line);
-      if (row.at >= since) rows.push(row);
-    } catch {
-      /* linha vazia ou cortada por uma queda no meio da gravação */
-    }
-  }
-  return rows.sort((a, b) => a.at - b.at);
-}
+const KEY = (process.env.USAGE_KEY || '').trim();
+const MAX_FAILURES = 10; // chaves erradas por minuto, por IP
+const failures = new Map(); // ip → { minute, count }
+const sha = (v) => crypto.createHash('sha256').update(v).digest();
 
-async function purgeFile(limit) {
-  try {
-    const rows = await readFile(limit);
-    if (!rows.length) return;
-    await fs.writeFile(`${FILE}.tmp`, rows.map((r) => JSON.stringify(r) + '\n').join(''));
-    await fs.rename(`${FILE}.tmp`, FILE);
-  } catch (e) {
-    console.warn('[uso] não foi possível limpar os eventos antigos:', e.message);
-  }
+/** O painel é público; IP, cidade e conversas só aparecem para quem tem a chave de administrador. */
+export function isAdmin(key, ip) {
+  if (!key) return false;
+  const minute = Math.floor(Date.now() / 60_000);
+  for (const [k, f] of failures) if (f.minute !== minute) failures.delete(k);
+  const f = failures.get(ip) || { minute, count: 0 };
+  if (f.count >= MAX_FAILURES) throw new HttpError('Muitas tentativas. Espere um minuto.', 429);
+  // a página envia a chave codificada, porque cabeçalhos HTTP não aceitam acentos
+  if (KEY && crypto.timingSafeEqual(sha(key), sha(encodeURIComponent(KEY)))) return true;
+  f.count++;
+  failures.set(ip, f);
+  throw new HttpError(KEY ? 'Chave incorreta.' : 'A chave USAGE_KEY não foi definida no servidor.', 401);
 }
 
 // ------------------------------------------------------------ resumo do painel
@@ -179,8 +182,16 @@ const countBy = (list, key) => {
   return [...out].map(([k, count]) => ({ key: k, count })).sort((a, b) => b.count - a.count);
 };
 
-/** Transforma os eventos (em ordem de data) nos números do painel. */
-export function summarize(events, days, now = Date.now()) {
+const UNKNOWN = 'desconhecido';
+const RECENT_CHATS = 100;
+
+/**
+ * Transforma os eventos (em ordem de data) nos números do painel.
+ * `details` são as linhas de usage_sessions e `talks` as de agent_logs; IP, cidade e conversas só saem com `admin`.
+ */
+export function summarize(events, days, now = Date.now(), { details = [], talks = [], admin = false } = {}) {
+  const info = new Map();
+  for (const d of details) if (!info.has(d.session)) info.set(d.session, d.country ? d : { ...d, ...locate(d.ip) });
   const sessions = new Map();
   for (const e of events) {
     let s = sessions.get(e.session);
@@ -253,16 +264,45 @@ export function summarize(events, days, now = Date.now()) {
     },
     origins: countBy(starts, (e) => e.detail).slice(0, 8),
     devices: countBy(list, (s) => s.device),
+    browsers: countBy(list, (s) => info.get(s.id)?.browser || UNKNOWN),
+    systems: countBy(list, (s) => info.get(s.id)?.os || UNKNOWN),
+    screens: countBy(list, (s) => info.get(s.id)?.screen || UNKNOWN).slice(0, 10),
+    countries: countBy(list, (s) => info.get(s.id)?.country || UNKNOWN).slice(0, 10),
+    admin,
+    ...(admin && {
+      cities: countBy(list, (s) => {
+        const d = info.get(s.id);
+        return d?.country ? [d.city, d.region, d.country].filter(Boolean).join(', ') : UNKNOWN;
+      }).slice(0, 15),
+      chatCount: talks.length,
+      chats: talks.slice(-RECENT_CHATS).reverse().map((c) => {
+        const place = info.get(c.session) || locate(c.ip);
+        return {
+          id: c.id, at: c.at, visitor: c.visitor?.slice(0, 4) || null, ip: c.ip, project: c.project,
+          question: c.question, answer: c.answer, error: c.error, ms: c.ms,
+          city: place?.city || null, region: place?.region || null, country: place?.country || null,
+        };
+      }),
+    }),
     recent: list
       .sort((a, b) => b.end - a.end)
       .slice(0, RECENT_SESSIONS)
       .map((s) => {
         const steps = s.events.filter((e) => e.event !== 'active');
+        const d = info.get(s.id);
         return {
           // só um pedaço dos códigos: o bastante para reconhecer o mesmo visitante na lista
           id: s.id.slice(0, 8),
           visitor: s.visitor.slice(0, 4),
           device: s.device,
+          browser: d?.browser || null,
+          browserVersion: d?.browser_version || null,
+          os: d?.os || null,
+          osVersion: d?.os_version || null,
+          screen: d?.screen || null,
+          pixelRatio: d?.pixel_ratio || null,
+          country: d?.country || null,
+          ...(admin && d && { ip: d.ip, city: d.city, region: d.region, latitude: d.latitude, longitude: d.longitude }),
           start: s.start,
           seconds: s.seconds,
           hidden: Math.max(0, steps.length - MAX_STEPS),
@@ -274,13 +314,17 @@ export function summarize(events, days, now = Date.now()) {
 
 const PERIODS = [7, 30, 90];
 
-export async function usageReport(query) {
+export async function usageReport(query, admin = false) {
   const days = PERIODS.includes(Number(query)) ? Number(query) : 30;
   const now = Date.now();
   const since = startOfDay(now - (days - 1) * DAY);
-  const rows = dbEnabled ? await loadEvents(since, MAX_READ) : (await readFile(since)).slice(-MAX_READ);
-  if (!rows) throw new HttpError('O banco de dados não respondeu. Tente de novo em instantes.', 503);
-  return { ...summarize(rows, days, now), truncated: rows.length === MAX_READ };
+  const [rows, details, talks] = await Promise.all([
+    events.read(since, MAX_READ),
+    sessions.read(since - DAY, MAX_READ), // uma sessão pode ter começado antes do período
+    admin ? chats.read(since, MAX_READ) : [],
+  ]);
+  if (!rows || !details || !talks) throw new HttpError('O banco de dados não respondeu. Tente de novo em instantes.', 503);
+  return { ...summarize(rows, days, now, { details, talks, admin }), truncated: rows.length === MAX_READ };
 }
 
 /** Meia-noite do dia no fuso do painel, para o primeiro dia do gráfico não vir pela metade. */

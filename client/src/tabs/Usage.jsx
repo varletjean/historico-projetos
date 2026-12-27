@@ -45,6 +45,31 @@ const DETAIL_LABEL = {
 const SORT_LABEL = { start: 'início', end: 'mais recentes', duration: 'duração', commits: 'número de commits' };
 const DEVICE = { computador: 'Computador', celular: 'Celular', tablet: 'Tablet' };
 
+const UNKNOWN = 'desconhecido';
+const KEY = 'usage-key'; // chave de administrador, guardada só até fechar a aba do navegador
+
+const countryNames = new Intl.DisplayNames('pt-BR', { type: 'region' });
+const countryName = (code) => (code === UNKNOWN ? 'Não identificado' : countryNames.of(code));
+const orUnknown = (v) => (v === UNKNOWN ? 'Não identificado' : v);
+const fmtScreen = (v) => (v === UNKNOWN ? 'Não identificada' : v.replace('x', ' × '));
+const fmtPlace = (p) => [p.city, p.region, p.country && countryName(p.country)].filter(Boolean).join(', ');
+const withVersion = (name, version) => [name, version].filter(Boolean).join(' ');
+const readKey = () => {
+  try {
+    return sessionStorage.getItem(KEY) || '';
+  } catch {
+    return '';
+  }
+};
+const saveKey = (key) => {
+  try {
+    if (key) sessionStorage.setItem(KEY, key);
+    else sessionStorage.removeItem(KEY);
+  } catch {
+    /* sem armazenamento: vale só enquanto o painel estiver aberto */
+  }
+};
+
 const num = (n) => n.toLocaleString('pt-BR');
 const percent = (n, total) => `${total ? Math.round((n / total) * 100) : 0}%`;
 const fmtDay = (day) => day.split('-').reverse().slice(0, 2).join('/');
@@ -169,6 +194,56 @@ function Friction({ friction }) {
   );
 }
 
+function SessionInfo({ session: s }) {
+  const items = [
+    ['Navegador', withVersion(s.browser, s.browserVersion)],
+    ['Sistema', withVersion(s.os, s.osVersion)],
+    ['Dispositivo', DEVICE[s.device]],
+    ['Tela', s.screen && `${fmtScreen(s.screen)}${s.pixelRatio && s.pixelRatio !== 1 ? ` (escala ${s.pixelRatio.toLocaleString('pt-BR')}×)` : ''}`],
+    ['IP', s.ip],
+    ['Local aproximado', fmtPlace(s)],
+    ['Coordenadas', s.latitude != null && s.longitude != null && (
+      <a href={`https://www.openstreetmap.org/?mlat=${s.latitude}&mlon=${s.longitude}#map=10/${s.latitude}/${s.longitude}`} target="_blank" rel="noreferrer">
+        {s.latitude.toFixed(3)}, {s.longitude.toFixed(3)}
+      </a>
+    )],
+  ].filter(([, value]) => value);
+  return <dl className="usage-info">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+
+function Chats({ list, nameOf }) {
+  if (!list.length) return <p className="muted usage-none">Nenhuma pergunta à IA neste período.</p>;
+  return (
+    <div className="usage-sessions">
+      {list.map((c) => (
+        <details key={c.id}>
+          <summary>
+            <strong>{c.question}</strong>
+            <span className="muted">{nameOf(c.project)}</span>
+            <span className="muted">{fmtDateTime(c.at)}</span>
+            {c.error && <span className="usage-failed">sem resposta</span>}
+          </summary>
+          <p className="usage-answer">{c.answer || c.error}</p>
+          <p className="muted small usage-meta">
+            {[c.visitor && `Visitante ${c.visitor}`, `IP ${c.ip}`, fmtPlace(c), `respondida em ${(c.ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`].filter(Boolean).join(' · ')}
+          </p>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+/** Pede a chave que libera IP, cidade e conversas. */
+function Unlock({ onUnlock }) {
+  const [text, setText] = useState('');
+  return (
+    <form className="usage-unlock" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onUnlock(text.trim()); }}>
+      <input type="password" value={text} onChange={(e) => setText(e.target.value)} autoComplete="current-password" placeholder="Chave de administrador" aria-label="Chave de administrador" />
+      <button className="btn small" disabled={!text.trim()}>Mostrar</button>
+    </form>
+  );
+}
+
 function Sessions({ list, nameOf }) {
   return (
     <div className="usage-sessions">
@@ -179,10 +254,12 @@ function Sessions({ list, nameOf }) {
             <summary>
               <strong>Visitante {s.visitor}</strong>
               <span className="muted">{fmtDateTime(s.start)}</span>
-              <span className="muted">{DEVICE[s.device]}</span>
+              <span className="muted">{[DEVICE[s.device], s.os, s.browser].filter(Boolean).join(' · ')}</span>
+              {fmtPlace(s) && <span className="muted">{fmtPlace(s)}</span>}
               <span className="muted">{fmtTime(s.seconds)} de uso</span>
               <span className="muted">{plural(steps, 'evento', 'eventos')}</span>
             </summary>
+            <SessionInfo session={s} />
             <ol>
               {s.steps.map((e, i) => (
                 <li key={i} className={e.event === 'error' || e.event === 'repeated_click' ? 'bad' : ''}>
@@ -204,26 +281,42 @@ export default function Usage({ projects }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [key, setKey] = useState(readKey);
+  const [keyError, setKeyError] = useState(null);
   const request = useRef(0);
 
-  const load = useCallback(async (period) => {
+  const load = useCallback(async (period, adminKey) => {
     const id = ++request.current;
     setLoading(true);
     setError(null);
     try {
       await flush(); // inclui o que esta própria visita acabou de fazer
-      const report = await fetchUsage(period);
-      if (id === request.current) setData(report);
+      const report = await fetchUsage(period, adminKey);
+      if (id !== request.current) return;
+      setData(report);
+      saveKey(adminKey); // só guarda a chave que o servidor aceitou
     } catch (e) {
-      if (id === request.current) setError(e.message);
+      if (id !== request.current) return;
+      if (adminKey && (e.status === 401 || e.status === 429)) {
+        // chave recusada: volta ao resumo público, que recarrega sozinho
+        saveKey('');
+        setKeyError(e.message);
+        setData((d) => (d?.admin ? null : d));
+        setKey('');
+      } else setError(e.message);
     } finally {
       if (id === request.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    load(days);
-  }, [load, days]);
+    load(days, key);
+  }, [load, days, key]);
+
+  const lock = () => {
+    setData(null);
+    setKey('');
+  };
 
   const nameOf = (repo) => projects.find((p) => p.repo === repo)?.name || repo;
 
@@ -236,12 +329,14 @@ export default function Usage({ projects }) {
             <button key={d} className={`chip ${days === d ? 'active' : ''}`} aria-pressed={days === d} onClick={() => setDays(d)}>{d} dias</button>
           ))}
         </div>
-        <button className="btn small" onClick={() => load(days)} disabled={loading}>{loading ? 'Carregando…' : 'Atualizar painel'}</button>
+        <button className="btn small" onClick={() => load(days, key)} disabled={loading}>{loading ? 'Carregando…' : 'Atualizar painel'}</button>
+        {data?.admin ? <button className="btn small ghost" onClick={lock}>Ocultar dados pessoais</button> : <Unlock onUnlock={(k) => { setKeyError(null); setKey(k); }} />}
       </div>
 
+      {keyError && <div className="banner error usage-error" role="alert">{keyError}</div>}
       {error && <div className="banner error usage-error" role="alert">Não foi possível carregar o painel: {error}</div>}
       {loading && !data && <div className="loading"><div className="spinner" /> Somando os eventos…</div>}
-      {data && (data.totals.sessions === 0 ? (
+      {data && (data.totals.sessions === 0 && !data.chats?.length ? (
         <div className="empty">Nenhum uso registrado neste período. Navegue pelas outras abas e volte aqui.</div>
       ) : (
         <Report data={data} nameOf={nameOf} loading={loading} />
@@ -306,11 +401,34 @@ function Report({ data, nameOf, loading }) {
         <Card title="Dispositivos">
           <Bars items={data.devices.map((d) => ({ key: d.key, label: DEVICE[d.key], value: d.count }))} />
         </Card>
-        <Card title="Últimas sessões" note="Abra uma sessão para ver o passo a passo." wide>
+        <Card title="Navegadores">
+          <Bars items={data.browsers.map((b) => ({ key: b.key, label: orUnknown(b.key), value: b.count }))} />
+        </Card>
+        <Card title="Sistemas operacionais">
+          <Bars items={data.systems.map((s) => ({ key: s.key, label: orUnknown(s.key), value: s.count }))} />
+        </Card>
+        <Card title="Resolução da tela" note="Tamanho que o site enxerga, já com a escala do sistema.">
+          <Bars items={data.screens.map((s) => ({ key: s.key, label: fmtScreen(s.key), value: s.count }))} />
+        </Card>
+        <Card title={data.admin ? 'Cidades' : 'Países'} note="Local aproximado, estimado pelo IP.">
+          <Bars
+            items={(data.admin ? data.cities : data.countries).map((c) => ({
+              key: c.key, value: c.count,
+              label: data.admin && c.key !== UNKNOWN ? c.key.replace(/[A-Z]{2}$/, countryName) : countryName(c.key),
+            }))}
+          />
+        </Card>
+        <Card
+          title="Conversas com a IA do Arcade" wide
+          note={data.admin && (data.chatCount > data.chats.length ? `As ${data.chats.length} mais recentes de ${num(data.chatCount)}. Abra uma pergunta para ver a resposta.` : 'Abra uma pergunta para ver a resposta.')}
+        >
+          {data.admin ? <Chats list={data.chats} nameOf={nameOf} /> : <p className="muted usage-none">Informe a chave de administrador, no topo do painel, para ver as perguntas e as respostas.</p>}
+        </Card>
+        <Card title="Últimas sessões" note="Abra uma sessão para ver o aparelho e o passo a passo." wide>
           <Sessions list={data.recent} nameOf={nameOf} />
         </Card>
       </div>
-      <p className="muted small hint">O registro é anônimo: um código aleatório por navegador, sem IP e sem o texto das buscas e perguntas. Os eventos são apagados depois de 180 dias. Consultar esta aba não conta como uso.</p>
+      <p className="muted small hint">São registrados o navegador, o sistema, a tela, o IP com a localização aproximada e as conversas com a IA; o texto das buscas, não. IP, cidade e conversas só aparecem com a chave de administrador. Tudo é apagado depois de 180 dias. Consultar esta aba não conta como uso. Localização por <a href="https://db-ip.com" target="_blank" rel="noreferrer">DB-IP</a>.</p>
     </div>
   );
 }

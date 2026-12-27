@@ -549,6 +549,15 @@ input[type='range'] { accent-color: var(--accent); width: 140px; }
 .usage-sessions ol { list-style: none; margin: 0 0 12px; padding: 0 0 0 16px; }
 .usage-sessions li { display: flex; gap: 14px; padding: 3px 0; }
 .usage-sessions time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.usage-info { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 12px; padding: 0 0 0 16px; }
+.usage-info dt { font-size: 12px; color: var(--muted); }
+.usage-info dd { margin: 0; overflow-wrap: anywhere; }
+.usage-answer { margin: 0 0 6px; padding-left: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.usage-meta { margin: 0 0 12px; padding-left: 16px; overflow-wrap: anywhere; }
+.usage-failed { font-size: 12px; font-weight: 700; color: var(--del); }
+.usage-unlock { display: flex; gap: 8px; }
+.usage-unlock input { width: 190px; font: inherit; font-size: 13px; color: var(--text); background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; }
+.usage-unlock input:focus { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .usage-sessions li.bad::after { content: 'dificuldade'; font-size: 11px; font-weight: 700; color: var(--del); }
 @media (max-width: 760px) {
   .usage-grid { grid-template-columns: minmax(0, 1fr); }

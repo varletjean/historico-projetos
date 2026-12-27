@@ -9,7 +9,7 @@ Node.js (Express) no back-end, React + Vite no front-end e three.js na cidade.
 | 📋 **Kanban** | Cards nas colunas Início → Desenvolvimento → Testes → Validação → Deploy em produção. O card abre os commits já explicados, com os prints. |
 | 🌃 **Cidade** | Cidade noturna em 2D: cada prédio é um projeto e cada andar é um commit (o térreo é o primeiro). A fachada traz o nome e as datas. Clique em um andar para ver o que mudou naquele commit. |
 | 🕹️ **Arcade** | Jogo pixel-art *Sobe & Desce*: escolha um prédio, o personagem chama um táxi e entra. Lá dentro, ande (← →), use o elevador (↑ ↓, segure para acelerar) e encontre secretárias e estagiários: eles trombam em você, os papéis voam e o commit daquele andar se abre. A barra à direita mostra todos os andares e leva o elevador direto ao andar clicado. |
-| 📊 **Uso** | Painel com o comportamento dos visitantes: sessões, tempo por aba, projetos mais procurados, dificuldades e o passo a passo das últimas sessões. |
+| 📊 **Uso** | Painel com o comportamento dos visitantes: sessões, tempo por aba, projetos mais procurados, dificuldades navegador, sistema, tela e país de quem acessa, e o passo a passo das últimas sessões. Com a chave de administrador, também IP, cidade e conversas com a IA. |
 
 ## Como rodar (desenvolvimento)
 
@@ -90,9 +90,12 @@ No térreo de cada prédio, a capivara responde perguntas sobre o projeto a part
 A página registra o que os visitantes abrem, e a aba **Uso** resume os últimos 7, 30 ou 90 dias.
 
 - **O que é gravado:** troca de abas, tempo ativo, projetos, commits, prints e links abertos, buscas e filtros, conversas com a capivara, erros e cliques repetidos em algo que não responde. A lista completa está em `EVENTS`, no `server/src/usage.js`.
-- **O que não é gravado:** IP, nome e o texto das buscas e perguntas. Cada navegador recebe um código aleatório, guardado no `localStorage`.
-- **Onde fica:** tabela `usage_events` do MySQL. Sem `DB_HOST`, vai para `usage.jsonl`, na pasta do cache. Os eventos são apagados depois de 180 dias.
-- **O painel ainda é público:** qualquer visitante pode abrir a aba. Quando a área protegida existir, é preciso exigir login também em `GET /api/usage`, e não só esconder a aba.
+- **De cada sessão:** navegador, sistema operacional, tipo de aparelho, resolução da tela, IP e localização aproximada (país, estado, cidade e coordenadas).
+- **Conversas com a IA do Arcade:** pergunta, resposta ou erro, projeto, tempo de resposta, IP e sessão. Perguntas recusadas pelo limite de uso não entram.
+- **O que não é gravado:** nome e o texto das buscas. Cada navegador recebe um código aleatório, guardado no `localStorage`.
+- **Localização:** vem da base gratuita [DB-IP City Lite](https://db-ip.com) (CC BY 4.0), que o servidor baixa para a pasta do cache (cerca de 125 MB em disco e na memória) e renova todo mês. A consulta é local: o IP não é enviado a nenhum serviço. A cidade é uma estimativa e pode errar, principalmente em redes móveis e VPNs.
+- **Onde fica:** tabelas `usage_events`, `usage_sessions` e `agent_logs` do MySQL. Sem `DB_HOST`, vai para `usage.jsonl`, `usage-sessions.jsonl` e `agent-logs.jsonl`, na pasta do cache. Os registros são apagados depois de 180 dias.
+- **Quem vê:** o resumo é público. IP, cidade e conversas são dados pessoais e só saem do servidor com a chave `USAGE_KEY`, informada no topo da aba. Em produção, crie o secret `USAGE_KEY` no GitHub. Sem ela, esses dados são gravados, mas ninguém os vê no painel.
 
 Para registrar algo novo, inclua o evento em `EVENTS` e chame `track('nome', { project, detail, value })` no componente.
 
@@ -151,7 +154,10 @@ server/src/
   agent.js      agente de IA da recepção
   explain.js    explicação dos commits
   github.js     cliente da API do GitHub
-  usage.js      eventos de uso e resumo do painel
+  usage.js      eventos de uso, sessões, conversas e resumo do painel
+  log.js        gravação desses registros (MySQL ou arquivo)
+  geo.js        localização aproximada do IP
+  userAgent.js  navegador, sistema e aparelho
   cache.js      cache em memória e em disco
   demo.js       dados do modo demonstração
 client/src/

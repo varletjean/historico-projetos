@@ -6,7 +6,8 @@ import { listProjects, getReadme, getCommitDetail, getProjectWithReadme, require
 import { ghRaw } from './github.js';
 import { dbStatus } from './db.js';
 import { ask, parseQuestion } from './agent.js';
-import { recordEvents, usageReport } from './usage.js';
+import { isAdmin, recordChat, recordEvents, usageReport } from './usage.js';
+import { startGeo } from './geo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3001;
@@ -32,7 +33,17 @@ app.get('/api/projects/:owner/:repo/commits/:sha', wrap(async (req) => getCommit
 app.post('/api/projects/:owner/:repo/ask', express.json({ limit: '32kb' }), wrap(async (req) => {
   const messages = parseQuestion(req.body);
   const repo = await repoOf(req);
-  return ask({ messages, ip: req.ip, load: () => getProjectWithReadme(repo) });
+  const log = { usage: req.body.usage, ip: req.ip, project: repo, question: messages.at(-1).content };
+  const start = Date.now();
+  try {
+    const result = await ask({ messages, ip: req.ip, load: () => getProjectWithReadme(repo) });
+    recordChat({ ...log, answer: result.answer, ms: Date.now() - start });
+    return result;
+  } catch (e) {
+    // recusadas pelo limite ou com a IA desligada ficam de fora: qualquer um poderia encher o registro com elas
+    if (e.status !== 429 && e.status !== 503) recordChat({ ...log, error: e.message, ms: Date.now() - start });
+    throw e;
+  }
 }));
 
 // Eventos de uso: a página envia, o painel lê
@@ -40,8 +51,8 @@ app.post('/api/usage/events', express.json({ limit: '32kb' }), wrap(async (req) 
   await recordEvents({ body: req.body, ip: req.ip, userAgent: req.get('user-agent') });
   return { ok: true };
 }));
-// TODO: exigir login aqui quando a área protegida existir; por enquanto o painel é público
-app.get('/api/usage', wrap((req) => usageReport(req.query.days)));
+// O resumo é público; IP, cidade e conversas com a IA só vêm com a chave de administrador (USAGE_KEY)
+app.get('/api/usage', wrap((req) => usageReport(req.query.days, isAdmin(req.get('x-usage-key'), req.ip))));
 
 // Proxy de imagens para repositórios privados (usa o GTOKEN do servidor). Nenhum outro tipo de arquivo é entregue.
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
@@ -71,6 +82,7 @@ if (fs.existsSync(dist)) {
   app.get(/^(?!\/api\/).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
+startGeo();
 app.listen(PORT, () => {
   console.log(`API rodando em http://localhost:${PORT}`);
   if (!process.env.GTOKEN) console.log('Dica: defina GTOKEN no .env para evitar o limite de 60 req/h do GitHub.');
