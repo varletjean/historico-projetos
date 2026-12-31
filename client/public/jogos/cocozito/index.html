@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Cocozito é um jogo 3D para Android: role um cocô fujão pela cidade, grude tudo o que for menor que você e absorva os três rivais." />
+    <meta name="theme-color" content="#4a2512" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="Cocozito" />
+    <meta property="og:description" content="Ele escapou da fralda e tudo gruda nele. Jogo 3D para Android." />
+    <meta property="og:url" content="https://jeanvarlet.pro/jogos/cocozito/" />
+    <meta property="og:image" content="https://jeanvarlet.pro/jogos/cocozito/abertura.webp" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💩</text></svg>" />
+    <title>Cocozito: jogo 3D para Android</title>
+    <style>
+      @font-face { font-family: 'Lilita One'; src: url(/jogos/cocozito/lilita.woff2) format('woff2'); font-display: swap; }
+      @font-face { font-family: 'Baloo 2'; font-weight: 400 700; src: url(/jogos/cocozito/baloo.woff2) format('woff2'); font-display: swap; }
+      :root { --marrom: #4a2512; --sol: #ffd23f; --papel: #fffaf0; --areia: #f0dfc6; --policia: #1d3b8a; color-scheme: light; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--papel); color: var(--marrom); font: 500 18px/1.55 'Baloo 2', system-ui, sans-serif; }
+      img { display: block; max-width: 100%; height: auto; }
+      h1, h2, h3, .medida { font-family: 'Lilita One', 'Baloo 2', sans-serif; font-weight: 400; line-height: 1.1; }
+      h1, h2, h3, p, ol, ul, dl, figure { margin: 0; }
+      a { color: inherit; text-underline-offset: 3px; }
+      a:focus-visible { outline: 4px solid var(--marrom); outline-offset: 3px; border-radius: 4px; }
+      .faixa { max-width: 1120px; margin: 0 auto; padding: 72px 24px; }
+
+      .abertura { position: relative; min-height: min(80vh, 720px); display: flex; background: #7cc4ee url(/jogos/cocozito/abertura.webp) 62% 60% / cover; }
+      .abertura > div { width: 100%; max-width: 1120px; margin: 0 auto; padding: 48px 24px; }
+      .abertura img { width: min(560px, 100%); }
+      .abertura p { display: inline-block; max-width: 25em; margin-top: 20px; padding: 10px 18px; background: var(--papel); border-radius: 16px; font-size: 1.2rem; font-weight: 600; line-height: 1.4; }
+
+      h2 { font-size: clamp(2rem, 5vw, 2.9rem); text-wrap: balance; }
+      h3 { font-size: 1.45rem; }
+      .intro { max-width: 38em; margin-top: 14px; }
+
+      .crescer { background: var(--areia); }
+      .regua { list-style: none; margin-top: 36px; padding: 0; display: grid; gap: 10px; }
+      .regua li { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: center; gap: 16px; }
+      .medida { font-size: 1.35rem; text-align: right; white-space: nowrap; }
+      .barra { position: relative; display: block; min-height: 40px; padding: 6px 0; }
+      .barra::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--t); background: var(--sol); border-radius: 12px; }
+      .barra span { position: relative; padding-left: 14px; font-weight: 600; }
+      .regua .pol .barra::before { background: var(--policia); width: 100%; }
+      .regua .pol .barra { color: #fff; }
+
+      .prints { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 24px; margin-top: 36px; }
+      .prints img { width: 100%; border-radius: 18px; }
+      figcaption { margin-top: 10px; }
+
+      .junto { background: var(--marrom); color: var(--papel); }
+      .junto .faixa { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 56px; }
+      .junto ol { padding-left: 1.3em; display: grid; gap: 10px; }
+
+      .ficha { display: grid; grid-template-columns: 1fr 1fr; gap: 48px 56px; }
+      .ficha ul { margin-top: 16px; padding-left: 1.2em; display: grid; gap: 8px; }
+      dl { margin-top: 16px; }
+      dl div { display: grid; grid-template-columns: 8rem 1fr; gap: 12px; padding: 9px 0; border-bottom: 2px solid var(--areia); }
+      dt { font-weight: 700; }
+      dd { margin: 0; }
+
+      footer { background: var(--areia); }
+      footer .faixa { padding-block: 32px; display: flex; flex-wrap: wrap; gap: 8px 28px; }
+      footer p { margin-right: auto; }
+
+      @media (max-width: 760px) {
+        .faixa { padding-block: 52px; }
+        .abertura { min-height: 620px; background-position: 58% 100%; }
+        .abertura > div { display: flex; flex-direction: column; justify-content: space-between; padding-block: 32px 24px; }
+        .prints, .junto .faixa, .ficha { grid-template-columns: 1fr; }
+        .regua li { grid-template-columns: 4.4rem minmax(0, 1fr); gap: 10px; }
+        .medida { font-size: 1.1rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="abertura">
+      <div>
+        <h1><img src="/jogos/cocozito/logo.webp" alt="Cocozito" width="1000" height="286" /></h1>
+        <p>Ele escapou da fralda e tudo gruda nele. Fique gigante, absorva os três rivais e escape da polícia!</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="crescer">
+        <div class="faixa">
+          <h2>Comece com 60 cm. Termine com um estádio grudado.</h2>
+          <p class="intro">Role por cima do que for menor que você e cresça. Quanto maior o cocô, maiores as coisas que ele carrega, e mais séria fica a reação da cidade.</p>
+          <ol class="regua">
+            <li><span class="medida">60 cm</span><span class="barra" style="--t: 2.3%"><span>Doces e brinquedos</span></span></li>
+            <li><span class="medida">1 m</span><span class="barra" style="--t: 3.8%"><span>Gatos e cones</span></span></li>
+            <li class="pol"><span class="medida">1,8 m</span><span class="barra"><span>A polícia vem atrás de você</span></span></li>
+            <li><span class="medida">2,1 m</span><span class="barra" style="--t: 8.1%"><span>Pessoas</span></span></li>
+            <li><span class="medida">4 m</span><span class="barra" style="--t: 15.4%"><span>Carros e árvores</span></span></li>
+            <li class="pol"><span class="medida">4 m</span><span class="barra"><span>Reforços e barricadas na rua</span></span></li>
+            <li class="pol"><span class="medida">8,4 m</span><span class="barra"><span>Chega a SWAT</span></span></li>
+            <li><span class="medida">9,2 m</span><span class="barra" style="--t: 35.4%"><span>Casas</span></span></li>
+            <li><span class="medida">13,6 m</span><span class="barra" style="--t: 52.3%"><span>Prédios</span></span></li>
+            <li class="pol"><span class="medida">16 m</span><span class="barra"><span>Chamam a Guarda Nacional</span></span></li>
+            <li><span class="medida">18 m</span><span class="barra" style="--t: 69.2%"><span>A prefeitura</span></span></li>
+            <li><span class="medida">26 m</span><span class="barra" style="--t: 100%"><span>O estádio</span></span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="faixa">
+        <h2>Da pracinha à cidade inteira</h2>
+        <div class="prints">
+          <figure>
+            <img src="/jogos/cocozito/praca.webp" alt="Cocozito com 76 cm rolando no parque, com um pato e doces grudados" width="1280" height="680" loading="lazy" />
+            <figcaption>No parque, patos, blocos e balas são o primeiro lanche.</figcaption>
+          </figure>
+          <figure>
+            <img src="/jogos/cocozito/barricadas.webp" alt="Cocozito com 5,6 m carregando uma viatura, ao lado de uma feira" width="1280" height="680" loading="lazy" />
+            <figcaption>Com 5,6 m, a viatura que perseguia você já vai de carona.</figcaption>
+          </figure>
+          <figure>
+            <img src="/jogos/cocozito/swat.webp" alt="Cocozito com 9,9 m passando ao lado da delegacia" width="1280" height="680" loading="lazy" />
+            <figcaption>A SWAT cerca a rua enquanto as casas começam a ficar pequenas.</figcaption>
+          </figure>
+          <figure>
+            <img src="/jogos/cocozito/guarda-nacional.webp" alt="Cocozito com 17,3 m carregando prédios, cercado por tanques" width="1280" height="680" loading="lazy" />
+            <figcaption>Tanques contra 17 metros de cocô com lojas penduradas.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="junto">
+        <div class="faixa">
+          <div>
+            <h2>Até 4 pessoas no mesmo Wi-Fi</h2>
+            <p class="intro">Vence quem for o maior cocô no fim do tempo. Se faltar gente, robôs ocupam as vagas. Quem for absorvido volta em instantes.</p>
+          </div>
+          <ol>
+            <li>Uma pessoa toca em <strong>Rede local</strong> no app e cria a sala.</li>
+            <li>As outras entram pelo app ou abrem no navegador o endereço que aparece na tela.</li>
+            <li>Quem criou escolhe 3, 5 ou 10 minutos e toca em <strong>Começar</strong>.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="faixa ficha">
+        <div>
+          <h2>Como jogar</h2>
+          <ul>
+            <li>Arraste o dedo na tela para rolar.</li>
+            <li>Toque em <strong>PUM!</strong> para um turbo. Ele recarrega em poucos segundos.</li>
+            <li>Encoste nos cocôs menores para absorvê-los e fuja dos maiores.</li>
+            <li>Sozinho, você vence ao absorver Croquete, Toletão e Caquinha.</li>
+            <li>Foi absorvido? Renasça menor em outro canto da cidade e busque a revanche.</li>
+          </ul>
+        </div>
+        <div>
+          <h2>Ficha do jogo</h2>
+          <dl>
+            <div><dt>Versão</dt><dd>1.0</dd></div>
+            <div><dt>Aparelho</dt><dd>Android 7.0 ou mais recente, tela na horizontal</dd></div>
+            <div><dt>Jogadores</dt><dd>1, ou até 4 em rede local</dd></div>
+            <div><dt>Internet</dt><dd>Não precisa para jogar</dd></div>
+            <div><dt>Anúncios</dt><dd>Nenhum, e sem compras no jogo</dd></div>
+            <div><dt>Idioma</dt><dd>Português</dd></div>
+            <div><dt>Criado por</dt><dd>Jean Pierre Varlet</dd></div>
+          </dl>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="faixa">
+        <p>Depois da partida, todo mundo toma banho e volta para casa.</p>
+        <a href="/privacidade/cocozito/">Política de privacidade</a>
+        <a href="mailto:jeantavarlet@gmail.com">Contato</a>
+      </div>
+    </footer>
+  </body>
+</html>
